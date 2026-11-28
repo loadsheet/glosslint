@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A glossary file to read: every entry open, the field names in a faint gutter on the left, and two columns when there
-// is room. The docs page and the playground tab mount it, each with its own source field in the top bar.
+// is room. The docs page and the playground tab mount it, each with its own source field in the top bar. The title row
+// under it holds the search and stays at the top while you scroll.
 import type { GlossaryProblem } from '../../../src/glossary-text.ts'
 import type { Term } from '../../../src/types.ts'
 import { isBlocking, type LoadedGlossary, originOf, ruleHints, score, slugOf } from '~/glossary-viewer/model'
@@ -9,7 +10,8 @@ import type { MessageItem, SourceMessage } from '~/glossary-viewer/source'
 const props = withDefaults(defineProps<{
   /** Prefixes the ids of entries, so two viewers on one page link to their own. */
   id: string
-  glossary: LoadedGlossary
+  /** Nothing to read yet: the `empty` slot shows instead. */
+  glossary?: LoadedGlossary
   /** Shown instead of the glossary, such as why a link didn't load. */
   message?: SourceMessage
   busy?: boolean
@@ -27,15 +29,18 @@ const emit = defineEmits<{
 defineSlots<{
   /** The left of the top bar: a URL field, a file path. */
   source?: () => unknown
+  /** What the page shows before anything is loaded. */
+  empty?: () => unknown
 }>()
 
 const query = ref('')
 const rulesOpen = ref(false)
 const q = computed(() => query.value.trim().toLowerCase())
 
-const shownProblems = computed(() => props.glossary.problems.filter(problem => props.problems === 'all' || isBlocking(problem)))
-const hints = computed(() => ruleHints(props.glossary))
+const shownProblems = computed(() => (props.glossary?.problems ?? []).filter(problem => props.problems === 'all' || isBlocking(problem)))
+const hints = computed(() => props.glossary ? ruleHints(props.glossary) : {})
 const rules = computed(() => {
+  if (!props.glossary) return []
   const { fields, extra } = props.glossary
   return (['Presets', 'Allow', 'Casing'] as const).filter(name => fields[name]).map(name => ({
     name,
@@ -47,7 +52,7 @@ const rules = computed(() => {
 
 // More than 40 terms read better under their first letter.
 const groups = computed(() => {
-  const { own } = props.glossary
+  const own = props.glossary?.own ?? []
   if (own.length <= 40) return [{ letter: '', terms: own }]
   const byLetter = new Map<string, Term[]>()
   for (const term of own) {
@@ -58,7 +63,7 @@ const groups = computed(() => {
 })
 
 const hits = computed(() => {
-  if (!q.value) return []
+  if (!q.value || !props.glossary) return []
   const { own, extra } = props.glossary
   return [...own.map(term => ({ term, own: 1 })), ...extra.map(term => ({ term, own: 0 }))]
     .map(hit => ({ ...hit, score: score(hit.term, q.value) }))
@@ -84,23 +89,28 @@ function clearQuery(event: KeyboardEvent) {
 
 <template>
   <div class="gv" :class="{ 'is-busy': busy }">
-    <div class="gv-top" :class="{ 'is-bare': !$slots.source }">
+    <div v-if="$slots.source" class="gv-top">
       <div class="gv-in">
-        <div v-if="$slots.source" class="gv-src">
-          <slot name="source" />
+        <slot name="source" />
+      </div>
+    </div>
+
+    <div v-if="glossary && !message" class="gv-bar">
+      <div class="gv-in">
+        <div class="gv-bar-row">
+          <h1 class="gv-title">{{ glossary.title || 'Glossary' }} <span class="gv-muted">{{ glossary.own.length || '' }}</span></h1>
+          <input
+            :id="`${id}-q`"
+            v-model="query"
+            class="gv-q"
+            type="search"
+            placeholder="Search"
+            aria-label="Search terms"
+            autocomplete="off"
+            spellcheck="false"
+            @keydown.esc="clearQuery"
+          >
         </div>
-        <input
-          v-show="!message"
-          :id="`${id}-q`"
-          v-model="query"
-          class="gv-q"
-          type="search"
-          placeholder="Search"
-          aria-label="Search terms"
-          autocomplete="off"
-          spellcheck="false"
-          @keydown.esc="clearQuery"
-        >
       </div>
     </div>
 
@@ -119,12 +129,10 @@ function clearQuery(event: KeyboardEvent) {
         </ul>
       </div>
 
+      <slot v-else-if="!glossary" name="empty" />
+
       <template v-else-if="!q">
-        <header class="gv-head">
-          <div class="gv-tr">
-            <h1 class="gv-title">{{ glossary.title || 'Glossary' }} <span class="gv-muted">{{ glossary.own.length || '' }}</span></h1>
-            <a v-if="glossary.source" class="gv-gh" :href="glossary.source.href" target="_blank" rel="noreferrer" :title="glossary.source.href">{{ glossary.source.label }} ↗</a>
-          </div>
+        <header v-if="glossary.intro || shownProblems.length || rules.length" class="gv-head">
           <p v-if="glossary.intro" class="gv-lede">{{ glossary.intro }}</p>
           <dl v-if="shownProblems.length" class="gv-rows gv-problems">
             <template v-for="(problem, index) in shownProblems" :key="index">
@@ -190,17 +198,20 @@ function clearQuery(event: KeyboardEvent) {
 .gv :focus-visible { outline: 2px solid var(--gv-accent); outline-offset: 2px; border-radius: 4px; }
 
 .gv-in { max-width: 744px; margin: 0 auto; padding: 0 16px; }
-.gv-top {
+.gv-top .gv-in { padding-block: 12px; }
+/* The title row: 61px tall with its border, which the sticky letters and the entries' scroll margin count on. */
+.gv-bar {
   position: sticky;
   top: var(--gv-top, 0);
   z-index: 2;
   background: var(--ui-bg);
   border-bottom: 1px solid var(--gv-line);
 }
-.gv-top .gv-in { display: flex; align-items: center; gap: 12px; padding-block: 12px; }
-.gv-src { flex: 1; min-width: 0; }
+.gv-bar-row { display: flex; align-items: center; gap: 12px; padding: 12px 0 12px 92px; }
 .gv-q {
-  width: 220px;
+  flex: 0 1 220px;
+  min-width: 120px;
+  margin-left: auto;
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--gv-line);
@@ -209,7 +220,6 @@ function clearQuery(event: KeyboardEvent) {
   color: inherit;
   font: inherit;
 }
-.gv-top.is-bare .gv-q { width: 100%; }
 .gv-q:focus { border-color: var(--gv-accent); outline: 0; }
 .gv-q::placeholder { color: var(--gv-muted); }
 
@@ -237,23 +247,10 @@ function clearQuery(event: KeyboardEvent) {
   .gv-e:is(:hover, :focus-within) :deep(dt) { opacity: 1; }
 }
 
-.gv-head { padding: 28px 0 12px; }
-.gv-tr { display: flex; align-items: baseline; gap: 12px; }
-.gv-title { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+.gv-head { padding: 20px 0 12px; }
+.gv-title { min-width: 0; margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
 .gv-title .gv-muted { margin-left: 4px; font-size: 15px; font-variant-numeric: tabular-nums; }
-.gv-gh {
-  flex: none;
-  max-width: 60%;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--gv-muted);
-  text-decoration: none;
-}
-.gv-gh:hover { color: var(--gv-fg); text-decoration: underline; text-underline-offset: 3px; }
-.gv-lede { margin-top: 6px !important; font-size: 16px; }
+.gv-lede { font-size: 16px; }
 .gv-problems { margin-top: 10px !important; }
 .gv-problems dt { font-variant-numeric: tabular-nums; }
 .gv-problems dd { color: var(--gv-avoid); }
@@ -324,11 +321,9 @@ function clearQuery(event: KeyboardEvent) {
   .gv .gv-problems dd { grid-column: 2; }
   .gv .gv-rules dt:first-child { margin-top: 0; }
   .gv-foot, .gv-letter { padding-left: 0; }
-  .gv-top .gv-in { flex-wrap: wrap; }
-  .gv-src { flex-basis: 100%; }
-  .gv-q { width: 100%; font-size: 16px; }
-  .gv-tr { flex-wrap: wrap; }
-  .gv-gh { order: 2; flex-basis: 100%; max-width: 100%; margin: 2px 0 0; }
+  .gv-bar-row { padding-left: 0; }
+  .gv-title { font-size: 20px; }
+  .gv-q { font-size: 16px; }
 }
 
 /* Wide: two columns, entries running down the first and then the second, like a printed dictionary. */

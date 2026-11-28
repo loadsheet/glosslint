@@ -11,6 +11,8 @@ import type { Avoid, CaseStyle, Corpus, Finding, Matcher, Term } from '../../../
 export interface GlossarySource {
   label: string
   href: string
+  /** `owner/repo` or `owner/repo/folder`, for a repo's `.agents/glossary.md` on its default branch. */
+  short?: string
 }
 
 export interface LoadedGlossary {

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// The /viewer page: paste a GitHub repo or a glossary.md link and read the glossary with your team. The loaded link goes
-// into `?url=`, so the page's address opens the same glossary. With no link, it shows the basic example.
-import example from '../../../../examples/basic/.agents/glossary.md?raw'
+// The /viewer page: paste a GitHub repo or a glossary.md link and read the glossary with your team. A repo's glossary
+// goes into the address as `?repo=owner/repo` or `?repo=owner/repo/folder`, any other link as `?url=`, so the address
+// opens the same glossary. With neither, the page waits for a link and offers the basic example.
 import { type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
-import { type GitHubFile, gitHubSource, type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
+import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
-const EXAMPLE: GitHubFile = { owner: 'onmax', repo: 'glosslint', ref: 'HEAD', path: 'examples/basic/.agents/glossary.md' }
+const DEMO = 'onmax/glosslint/examples/basic'
 const TITLE = 'GLOSSLINT_G001'
 
 const route = useRoute()
@@ -13,7 +13,7 @@ const router = useRouter()
 
 const field = ref('')
 const loaded = ref('')
-const glossary = shallowRef<LoadedGlossary>(loadGlossary(example, gitHubSource(EXAMPLE)))
+const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 let runs = 0
@@ -32,8 +32,13 @@ function show(result: Resolved) {
   }
   glossary.value = next
   message.value = undefined
-  field.value = loaded.value = withoutScheme(result.source.href)
-  if (route.query.url !== loaded.value) void router.replace({ query: { ...route.query, url: loaded.value } })
+  const { short, href } = result.source
+  field.value = loaded.value = short ?? withoutScheme(href)
+  const query = short ? { repo: short } : { url: loaded.value }
+  if (route.query.repo !== query.repo || route.query.url !== query.url) {
+    const { repo: _repo, url: _url, ...rest } = route.query
+    void router.replace({ query: { ...rest, ...query } })
+  }
 }
 
 // A slow answer dims the page after 200ms; a fast one never flickers.
@@ -55,6 +60,11 @@ function open() {
   if (input) void run(() => resolveSource(input))
 }
 
+function demo() {
+  field.value = DEMO
+  open()
+}
+
 const pick = (item: MessageItem) => item.file && run(() => readGitHubFile(item.file!))
 
 function restore() {
@@ -67,9 +77,11 @@ function onPaste() {
 }
 
 onMounted(() => {
-  const url = route.query.url
-  if (typeof url !== 'string' || !url) return
-  field.value = url
+  const { repo, url } = route.query
+  const input = typeof repo === 'string' && repo ? repo : typeof url === 'string' && url ? url : ''
+  if (!input) return
+  field.value = input
+  busy.value = true
   open()
 })
 </script>
@@ -77,23 +89,40 @@ onMounted(() => {
 <template>
   <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
     <template #source>
-      <input
-        v-model="field"
-        class="gv-url"
-        type="text"
-        inputmode="url"
-        enterkeyhint="go"
-        aria-label="Glossary URL"
-        placeholder="GitHub repo or glossary.md URL"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        :aria-busy="busy || undefined"
-        @focus="($event.target as HTMLInputElement).select()"
-        @keydown.enter="open"
-        @keydown.esc.prevent="restore"
-        @paste="onPaste"
-      >
+      <div class="gv-field">
+        <input
+          v-model="field"
+          class="gv-url"
+          type="text"
+          inputmode="url"
+          enterkeyhint="go"
+          aria-label="Glossary URL"
+          placeholder="GitHub repo or glossary.md URL"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          :aria-busy="busy || undefined"
+          @focus="($event.target as HTMLInputElement).select()"
+          @keydown.enter="open"
+          @keydown.esc.prevent="restore"
+          @paste="onPaste"
+        >
+        <a
+          v-if="glossary?.source && field === loaded"
+          class="gv-open"
+          :href="glossary.source.href"
+          target="_blank"
+          rel="noreferrer"
+          :title="glossary.source.href"
+          aria-label="Open the file"
+        >↗</a>
+      </div>
+      <button v-if="!glossary && !message && !busy" type="button" class="gv-demo" @click="demo">
+        See a demo
+      </button>
+    </template>
+    <template #empty>
+      <h1 class="sr-only">Glossary viewer</h1>
     </template>
   </GlossaryViewer>
 </template>
@@ -103,10 +132,12 @@ onMounted(() => {
   --gv-top: var(--ui-header-height, 64px);
 }
 
+.gv-field { position: relative; }
+
 .gv-url {
   width: 100%;
   height: 36px;
-  padding: 0 12px;
+  padding: 0 36px 0 12px;
   border: 1px solid var(--ui-border);
   border-radius: 8px;
   background: none;
@@ -115,6 +146,30 @@ onMounted(() => {
 }
 .gv-url:focus { border-color: var(--gl-cyan-text, var(--ui-primary)); outline: 0; }
 .gv-url::placeholder { color: var(--ui-text-muted); }
+
+.gv-open {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  color: var(--ui-text-muted);
+  text-decoration: none;
+}
+.gv-open:hover { color: var(--ui-text-highlighted); }
+
+.gv-demo {
+  margin-top: 10px;
+  padding: 4px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--ui-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color .15s ease-out, border-color .15s ease-out;
+}
+.gv-demo:hover { color: var(--ui-text-highlighted); border-color: var(--ui-border-accented); }
 
 @container (max-width: 559px) {
   .gv-url { font-size: 16px; }
