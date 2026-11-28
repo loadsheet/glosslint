@@ -9,6 +9,7 @@
     "dev": "nuxt dev --port 4817",
     "build": "nuxt build",
     "preview": "nuxt preview",
+    "deploy": "wrangler d1 migrations apply DB --remote -c .output/server/wrangler.json && wrangler deploy -c .output/server/wrangler.json",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
