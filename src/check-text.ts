@@ -1,6 +1,6 @@
 // Checks one file's text the way `glosslint check` does, without a file system, so a browser can run it too.
 import { type ComarkProp, LINK_TARGET, maskComark } from "./comark.ts";
-import { kindOf } from "./kind.ts";
+import { caseModeOf, classify } from "./kind.ts";
 import type { CliFinding, Finding, Matcher, Term, TermSummary, TextKind } from "./types.ts";
 
 /** Blanks a span with spaces, keeping line breaks, so every offset and line stays where it was. */
@@ -12,6 +12,8 @@ const FRONTMATTER = /^(?:---|\+\+\+)\r?\n[\s\S]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]
 // A fence may sit in a list item or a blockquote: `- ```ts`, `> ~~~`.
 const FENCE = /^[ \t]*((?:>[ \t]?)*)[ \t]*((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})([^\n]*)$/;
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
+/** `<!-- glosslint-ignore -->`, with an optional reason after a space or colon. */
+const IGNORE = /<!--\s*glosslint-ignore(?:[\s:][\s\S]*?)?-->/;
 // A code span never crosses a blank line, written with LF or CRLF.
 const INLINE_CODE = /(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n)[\s\S])*?[^`]\1(?!`)/g;
 const LINK_REFERENCE = /(?<=\])\[[^\]\n]*\]/g;
@@ -32,11 +34,32 @@ export function maskMarkdown(text: string, options: { mdx?: boolean } = {}): str
   return maskMarkdownParts(text, options).masked;
 }
 
+/**
+ * The lines `<!-- glosslint-ignore -->` comments skip, 0-based: a comment alone on its line skips the
+ * next line with text, such as a heading kept for its anchor, and one beside text skips its own line.
+ * `lines` has its fenced code blanked, so a comment inside a code block skips nothing.
+ */
+function ignoredLines(lines: readonly string[]): Set<number> {
+  const ignored = new Set<number>();
+  for (const [index, line] of lines.entries()) {
+    const comment = IGNORE.exec(line);
+    if (!comment) continue;
+    if (line.replace(comment[0], "").trim() !== "") {
+      ignored.add(index);
+      continue;
+    }
+    let next = index + 1;
+    while (next < lines.length && lines[next]!.trim() === "") next++;
+    if (next < lines.length) ignored.add(next);
+  }
+  return ignored;
+}
+
 /** {@link maskMarkdown}, plus the Comark text props it blanked, which are checked on their own. */
 function maskMarkdownParts(
   text: string,
   options: { mdx?: boolean },
-): { masked: string; props: ComarkProp[] } {
+): { masked: string; props: ComarkProp[]; ignored: Set<number> } {
   let out = text.replace(FRONTMATTER, blank);
   const lines = out.split("\n");
   // The open fence's marker and blockquote depth; it closes only at the same depth, never on a list item.
@@ -63,6 +86,7 @@ function maskMarkdownParts(
       lines[index] = blank(line);
     }
   }
+  const ignored = ignoredLines(lines);
   out = lines.join("\n").replace(HTML_COMMENT, blank).replace(INLINE_CODE, blank);
   // MDX reads `{...}` as code and has no Comark syntax.
   let props: ComarkProp[] = [];
@@ -84,7 +108,7 @@ function maskMarkdownParts(
       return masked;
     })
     .join("\n");
-  return { masked, props };
+  return { masked, props, ignored };
 }
 
 const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*\r?$/;
@@ -93,6 +117,8 @@ interface Block {
   start: number;
   end: number;
   kind: TextKind;
+  /** Whether only the text's shape decided `kind`, so a `context` term's fix there needs a person. */
+  guessed?: boolean;
   /** The text to check, when it isn't the masked text at these offsets, as for a Comark prop. */
   text?: string;
 }
@@ -120,12 +146,12 @@ function blocks(original: string, masked: string, markdown: boolean): Block[] {
       const header = TABLE_DELIMITER.test(lines[index + 1] ?? "");
       let cellStart = start;
       for (const cell of line.split("|")) {
-        if (cell.trim() !== "")
-          found.push({
-            start: cellStart,
-            end: cellStart + cell.length,
-            kind: header ? "header" : kindOf({ text: cell }),
-          });
+        if (cell.trim() !== "") {
+          const { kind, guessed } = header
+            ? { kind: "header" as const, guessed: false }
+            : classify({ text: cell });
+          found.push({ start: cellStart, end: cellStart + cell.length, kind, guessed });
+        }
         cellStart += cell.length + 1;
       }
     } else if (markdown && LIST_ITEM.test(source)) {
@@ -147,17 +173,23 @@ function summarize(term: Term): TermSummary {
   };
 }
 
-/** Checks one file's text. Markdown is masked first, so code and link targets are never reported. */
-export function checkFileText(
+/** A finding at its offsets in the file, and whether `--fix` may apply it unasked. */
+interface Placed {
+  finding: CliFinding;
+  autofix: boolean;
+}
+
+/** Every finding of one file's text, in file order. Markdown is masked first. */
+function scan(
   matcher: Matcher,
   text: string,
   file: string,
-  options: { markdown?: boolean; mdx?: boolean } = {},
-): CliFinding[] {
+  options: { markdown?: boolean; mdx?: boolean },
+): Placed[] {
   const markdown = options.markdown ?? false;
-  const { masked, props } = markdown
+  const { masked, props, ignored } = markdown
     ? maskMarkdownParts(text, { mdx: options.mdx ?? false })
-    : { masked: text, props: [] };
+    : { masked: text, props: [], ignored: new Set<number>() };
   const lineStarts = [0];
   for (let index = text.indexOf("\n"); index !== -1; index = text.indexOf("\n", index + 1))
     lineStarts.push(index + 1);
@@ -172,13 +204,13 @@ export function checkFileText(
     return low;
   };
   const lineEnd = (line: number): number => (lineStarts[line + 1] ?? text.length + 1) - 1;
-  const findings: CliFinding[] = [];
+  const placed: Placed[] = [];
   const all: Block[] = [
     ...blocks(text, masked, markdown),
     ...props.map((prop) => ({
       start: prop.start,
       end: prop.end,
-      kind: kindOf({ text: prop.text, name: prop.name, shown: true }),
+      ...classify({ text: prop.text, name: prop.name, shown: true }),
       text: prop.text,
     })),
   ].sort((a, b) => a.start - b.start);
@@ -188,9 +220,10 @@ export function checkFileText(
       const start = block.start + finding.start;
       const end = block.start + finding.end;
       const line = lineOf(start);
+      if (ignored.has(line)) continue;
       const lineStart = lineStarts[line]!;
-      findings.push(
-        toCliFinding(finding, {
+      placed.push({
+        finding: toCliFinding(finding, {
           file,
           text,
           start,
@@ -199,11 +232,58 @@ export function checkFileText(
           lineStart,
           lineEnd: lineEnd(lineOf(end)),
         }),
-      );
+        // As in ESLint: where only the text's shape decided its kind, a `context` term's fix may be wrong.
+        autofix:
+          finding.fix?.kind === "autofix" &&
+          finding.fix.replace !== finding.text &&
+          text.slice(start, end) === finding.text &&
+          !(block.guessed && caseModeOf(finding.term) === "context"),
+      });
     }
   }
   // A prop's findings can fall between two findings of the prose around it.
-  return findings.sort((a, b) => a.start - b.start);
+  return placed.sort((a, b) => a.finding.start - b.finding.start);
+}
+
+/** Checks one file's text. Markdown is masked first, so code and link targets are never reported. */
+export function checkFileText(
+  matcher: Matcher,
+  text: string,
+  file: string,
+  options: { markdown?: boolean; mdx?: boolean } = {},
+): CliFinding[] {
+  return scan(matcher, text, file, options).map((placed) => placed.finding);
+}
+
+/** As ESLint does, a fix can make another, so fixing repeats until nothing changes, at most this often. */
+const FIX_PASSES = 10;
+
+/**
+ * Applies every autofix `checkFileText` would report, never two that overlap, and repeats on the
+ * result so a second run changes nothing. Suggestions, such as an avoid word's, are left for a person.
+ */
+export function fixFileText(
+  matcher: Matcher,
+  text: string,
+  file: string,
+  options: { markdown?: boolean; mdx?: boolean } = {},
+): { text: string; fixed: number; findings: CliFinding[] } {
+  let fixed = 0;
+  for (let pass = 0; pass < FIX_PASSES; pass++) {
+    const edits: CliFinding[] = [];
+    for (const { finding, autofix } of scan(matcher, text, file, options))
+      if (autofix && finding.start >= (edits.at(-1)?.end ?? 0)) edits.push(finding);
+    if (edits.length === 0) break;
+    let out = "";
+    let at = 0;
+    for (const edit of edits) {
+      out += text.slice(at, edit.start) + edit.fix!.replace;
+      at = edit.end;
+    }
+    text = out + text.slice(at);
+    fixed += edits.length;
+  }
+  return { text, fixed, findings: checkFileText(matcher, text, file, options) };
 }
 
 function toCliFinding(

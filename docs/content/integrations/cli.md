@@ -9,10 +9,16 @@ Use the glosslint CLI to check Markdown and text files, validate and repair `.ag
 
 ## Corpus and flags
 
-`check`, `test`, `print`, and `explain` read `.agents/glossary.md` in the current folder. `--glossary <path>` reads another glossary file, and `--corpus <module>` imports a module whose default export is a [`defineCorpus`](/guide/corpus) corpus:
+`check`, `test`, `print`, `explain`, and `export` read `.agents/glossary.md` in the current folder. `--glossary <path>` reads another glossary file, and `--corpus <module>` imports a module whose default export is a [`defineCorpus`](/guide/corpus) corpus:
 
 ```sh
 npx glosslint check docs --corpus ./glossary.ts
+```
+
+`--corpus` also takes a package specifier. It resolves from the current folder's `node_modules`, then from glosslint's own install, so the bundled presets work without a module of your own:
+
+```sh
+npx glosslint check docs --corpus glosslint/presets/tech
 ```
 
 Passing both `--corpus` and `--glossary` exits `2` with `GLOSSLINT_USAGE`. A missing glossary file or module exits `2` with `GLOSSLINT_C009`.
@@ -21,21 +27,22 @@ Passing both `--corpus` and `--glossary` exits `2` with `GLOSSLINT_USAGE`. A mis
 
 | Command | What it does |
 | --- | --- |
-| `glosslint [check] [...paths]` | Check Markdown, MDX, and text files. `check` is the default command. |
+| `glosslint [check] [...paths] [--fix]` | Check Markdown, MDX, and text files, and write the autofixes into them with `--fix`. `check` is the default command. |
 | `glosslint doctor [--glossary <path>] [--fix]` | Check `.agents/glossary.md` for format, value, and example problems, and rewrite fixable ones with `--fix`. |
 | `glosslint test` | Check every term's good and bad examples across the loaded corpus. |
 | `glosslint print [--format md\|json]` | Print the corpus as a Markdown glossary or as JSON. |
 | `glosslint explain <query>` | Show what the corpus says about a word or phrase. |
+| `glosslint export [--merge <file>] [--note full\|short]` | Print the corpus as an x18n glossary in YAML, or merge it into one. |
 
 > [!NOTE]
-> `glosslint check` has no `--fix` and never edits checked docs. Use `glosslint doctor --fix` to repair `.agents/glossary.md`, and [ESLint](/integrations/eslint) or [Oxlint](/integrations/oxlint) to autofix code.
+> `glosslint check --fix` fixes docs, `glosslint doctor --fix` repairs `.agents/glossary.md`, and [ESLint](/integrations/eslint) or [Oxlint](/integrations/oxlint) autofix code.
 
 ## Exit codes
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | No findings, no `doctor` problems left, every `test` example passes, or `explain` found a term. |
-| `1` | `check` found something, `doctor` has problems remaining, a `test` example failed, or `explain` found no term. |
+| `1` | `check` found something (with `--fix`, something it could not fix), `doctor` has problems remaining, a `test` example failed, or `explain` found no term. |
 | `2` | The glossary or corpus module is missing or invalid, or the command line is wrong. The error goes to stderr. |
 
 See [Config and glossary errors](/guide/config-errors) for every error code.
@@ -46,7 +53,7 @@ See [Config and glossary errors](/guide/config-errors) for every error code.
 
 When given a folder, `check` reads `.md`, `.mdx`, and `.txt` files while skipping `node_modules` and `.git`. The glossary file loaded directly (`.agents/glossary.md` or `--glossary <path>`) is always skipped, even if you name it or check its parent folder. Pass `--ext md,mdx` to change which extensions it reads in folders. Pass `--format json` to print machine-readable output; see [Findings](/guide/findings) for the JSON schema.
 
-In Markdown files, `check` skips frontmatter, fenced and inline code, HTML comments and tags, link targets, and reference definitions. In MDX files, it also skips `import` and `export` lines. It reads headings as labels, each table cell on its own with the first row as headers, and paragraphs and list items as sentences. In `.md` and `.markdown` files, it skips Comark (MDC) component markup like `::note` and `#title`, starts a new paragraph on the first line inside a component, and still checks component and slot text plus text props, reading `title` as a label.
+In Markdown files, `check` skips frontmatter, fenced and inline code, HTML comments and tags, link targets, and reference definitions. In MDX files, it also skips `import` and `export` lines. It reads headings as labels, each table cell on its own with the first row as headers, and paragraphs and list items as sentences. In `.md` and `.markdown` files, it skips Comark (MDC) component markup like `::note` and `#title`, starts a new paragraph on the first line inside a component, and still checks component and slot text plus text props, reading `title` as a label. A `<!-- glosslint-ignore -->` comment skips the next line with text, or its own line when text sits beside it.
 
 ```sh
 npx glosslint check docs/guide
@@ -85,6 +92,22 @@ npx glosslint check docs/guide
 
 The heading "Buying a day pass" is a label, so Day Pass takes Title Case there. In the next line it sits inside a sentence, so it takes lowercase. "Check out our" and "roof rack" are in `Allow:`, and the CLI never reads the code block. Apple Pay comes from `Presets: tech` and "Manned" from `inclusive`.
 
+### Fixing findings
+
+Pass `--fix` to write every finding with one replacement into its file: a different spelling (`GLOSSLINT_TERM`) or wrong capitals (`GLOSSLINT_CASE`). An avoid word (`GLOSSLINT_AVOID`) needs a person to pick the wording, so it stays a finding. `--fix` never touches what `check` skips, such as code, frontmatter, or a line after `<!-- glosslint-ignore -->`. It applies fixes until none is left, so a second run changes nothing.
+
+```sh
+npx glosslint check docs --corpus glosslint/presets/tech --fix
+```
+
+It prints the findings left as trees, then how many it fixed, and exits `1` only if findings are left:
+
+```txt
+Fixed 2 findings in 1 of 270 files.
+```
+
+With `--format json`, the summary also has `fixed`, the number of fixes written.
+
 ## doctor
 
 `doctor` lints `.agents/glossary.md` (or `--glossary <path>`) against the [glossary file format](/guide/glossary) (`GLOSSLINT_G001` to `GLOSSLINT_G008`) and tests every term's `Good` and `Bad` examples against the file's own corpus (`GLOSSLINT_G009`). Pass `--format json` to print `{ problems, summary }`.
@@ -114,7 +137,7 @@ When the file has problems, `doctor` prints each one with its code, file and lin
 
 [GLOSSLINT_G004] .agents/glossary.md:6: "Note" is not a field.
 ├▶ term: Dock
-╰▶ fix: Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case" or "Casing", or reword the line so it does not start with "Note:".
+╰▶ fix: Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations" or "Forms", or reword the line so it does not start with "Note:".
 
 [GLOSSLINT_G006] .agents/glossary.md:7: Case is "loud".
 ├▶ term: Dock
@@ -214,3 +237,24 @@ eBike
 ```
 
 A word the corpus does not know prints `No term in the corpus matches "scooter".` and exits `1`.
+
+## export
+
+`export` prints the corpus's own terms as an [x18n glossary](/integrations/x18n#exporting-your-corpus-to-x18ns-glossary) in YAML, leaving out those its `Presets` add: `term`, `note`, `translations` and `forms` from the glossary's [`Translations` and `Forms`](/guide/glossary#translations-and-forms), and `doNotTranslate`. `--note short` writes the term's `What` alone as the note, instead of `What` and `How`.
+
+```sh
+npx glosslint export --note short > glossary.yml
+```
+
+`--merge <file>` merges the corpus into an existing x18n glossary YAML and writes it in place. It matches entries by term or source-locale form, keeps their translations, comments and order, adds new terms at the end, and prints one line per change: `+` for an added term, `~` for an entry that got fields, and `!` for a translation it kept over the glossary's.
+
+```sh
+npx glosslint export --note short --merge ../translations/glossary.yml
+```
+
+```txt
+../translations/glossary.yml: 3 terms merged, 2 added, 1 updated, 0 unchanged.
++ Server route
++ NuxtApp
+~ prerendering (Prerender): note, forms
+```

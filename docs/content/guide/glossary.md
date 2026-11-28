@@ -8,6 +8,8 @@ icon: i-lucide-file-text
 
 `.agents/glossary.md` is a Markdown file that defines your project's vocabulary for people, coding agents, and glosslint. The [CLI](/integrations/cli), ESLint (`glosslint()`), Oxlint, and `fromGlossary()` read it from `.agents/glossary.md` by default, or from another path with `--glossary <path>`, `glossary` in ESLint, `settings.glosslint.glossary` in Oxlint, or `fromGlossary(path)`.
 
+To read a glossary with your team, paste its GitHub link into the [glossary viewer](/viewer).
+
 ```md [.agents/glossary.md]
 # Glossary
 
@@ -41,7 +43,7 @@ Case: context
 
 ## Corpus fields
 
-Optional file-level fields sit above the first `##` heading, written as comma lists or `-` lists. Any text between `# Glossary` and the first field is prose for readers that glosslint ignores.
+Optional file-level fields sit above the first `##` heading, written as comma lists or `-` lists. Any text between `# Glossary` and the first field is prose for readers that glosslint ignores, and so are HTML comments there. A comment among the fields or inside a term is a `G004` error; move it to the introduction. So is a comment with no closing `-->`, which would hide the rest of the file.
 
 | Field | Example | What it does |
 | --- | --- | --- |
@@ -64,8 +66,10 @@ Each `##` heading starts one term. All fields below it are optional, so a bare h
 | `Links` | `-` list of `[title](url)` links using `http://` or `https://`. Findings print the first URL. |
 | `Case` | `spelling` by default, `exact` for one form everywhere, or `context` for label, header, and sentence casing. See [Casing rules](/guide/casing). |
 | `Casing` | Overrides the glossary's `Casing` for this term, such as `label as-written`. Setting `Casing` without `Case` treats the term as `context`. See [Casing rules](/guide/casing). |
+| `Translations` | The term's translation per locale, as `locale: translation`. See [Translations and forms](#translations-and-forms). |
+| `Forms` | Other forms of the term per locale, as `locale: form, form`. See [Translations and forms](#translations-and-forms). |
 
-For options this file has no field for, such as `skip`, `forms`, `translations`, `wholeLabel`, or merging corpora, use [`defineCorpus`](/guide/corpus).
+For options this file has no field for, such as `skip`, `wholeLabel`, or merging corpora, use [`defineCorpus`](/guide/corpus).
 
 ## Term headings, abbreviations, and case
 
@@ -125,7 +129,26 @@ For short lists, put entries on one line separated by commas, wrapping any word 
 Avoid: rack, stand, `bay, berth`: Old words.
 ```
 
-A finding prints the avoid entry's own reason first, then falls back to the term's `Why` and `How`. Plurals ending in `s` or `es` match automatically, so `rack` also flags `"racks"` and suggests `"docks"`. An avoid word cannot be the term itself or another term in the same file, so use `Case: exact` if you only want to enforce capitalization.
+A finding prints the avoid entry's own reason first, then falls back to the term's `Why` and `How`. Plurals ending in `s` or `es` match automatically, so `rack` also flags `"racks"` and suggests `"docks"`. An avoid word that ends in `ed` or `ing` where the term ends in the same word without it keeps that ending in its fix: `automatically imported` under `Auto-import` suggests `"auto-imported"`. An avoid word cannot be the term itself or another term in the same file, so use `Case: exact` if you only want to enforce capitalization. An avoid word split by a space or hyphen that spells a form of the term, such as `pre-rendered` under `Prerendering`, is a spelling: glosslint reports it as `GLOSSLINT_TERM` with the entry's reason and leaves `"prerendered"` alone.
+
+## Translations and forms
+
+`Translations` and `Forms` hold what translators decide per locale. glosslint checks the source text only; it passes both to [x18n's glossary](/integrations/x18n#exporting-your-corpus-to-x18ns-glossary), and `glosslint explain` finds a term by its forms.
+
+```md
+## Server route
+What: A handler that answers HTTP requests at a path.
+Translations:
+- fr: route serveur
+- de: Server-Route
+Forms:
+- en: server routes
+- fr: routes serveur, route du serveur
+```
+
+Each item is a locale, a colon, then the value. A `Translations` item holds one translation, and a `Forms` item lists the forms of that locale separated by commas; wrap a value holding a comma in backticks. Short `Translations` fit on the field's line: `Translations: fr: route serveur, de: Server-Route`. `Forms` is always a `-` list.
+
+The locale is a BCP 47 tag such as `fr`, `de` or `pt-BR`. An item with no locale, a locale that is not a tag, or no value is `GLOSSLINT_G006`, and a locale listed twice is `GLOSSLINT_G005`. Both keep the file from loading, so a typo never reaches a translator. The source locale's forms, such as `en` above, are other spellings of the term itself, which `glosslint export --merge` uses to find the term in a shared glossary.
 
 ## Layout
 
