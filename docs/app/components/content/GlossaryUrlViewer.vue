@@ -21,6 +21,7 @@ const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 let runs = 0
+let loadedQuery: { repo?: string, url?: string } = {}
 
 // The bare /viewer centres the field under a heading. A shared link, loading or not, keeps the field in the top row,
 // so it never flashes the centred page first.
@@ -44,11 +45,14 @@ function show(result: Resolved) {
   input.value?.blur()
   const { short, href } = result.source
   field.value = loaded.value = short ?? withoutScheme(href)
-  const query = short ? { repo: short } : { url: loaded.value }
-  if (route.query.repo !== query.repo || route.query.url !== query.url) {
-    const { repo: _repo, url: _url, ...rest } = route.query
-    void router.replace({ query: { ...rest, ...query } })
-  }
+  loadedQuery = short ? { repo: short } : { url: loaded.value }
+  address(loadedQuery)
+}
+
+function address(query: { repo?: string, url?: string }) {
+  if (route.query.repo === query.repo && route.query.url === query.url) return
+  const { repo: _repo, url: _url, ...rest } = route.query
+  void router.replace({ query: { ...rest, ...query } })
 }
 
 // A slow answer dims the page after 200ms; a fast one never flickers.
@@ -88,6 +92,18 @@ function settle() {
   busy.value = false
   message.value = undefined
   field.value = loaded.value
+}
+
+// Escape goes back to what is on screen, and the address follows, so a reload doesn't bring a dismissed link back.
+function dismiss() {
+  settle()
+  address(glossary.value ? loadedQuery : {})
+}
+
+// Open and See a demo turn into a spinner or go disabled while a link loads. When a key pressed them, focus moves to
+// the field so Escape still cancels. A tap leaves it alone: the field would open the keyboard.
+function keepFocus(event: MouseEvent) {
+  if (event.detail === 0) input.value?.focus({ preventScroll: true })
 }
 
 function clear() {
@@ -140,7 +156,7 @@ onMounted(() => {
           :aria-busy="busy || undefined"
           @focus="($event.target as HTMLInputElement).select()"
           @keydown.enter="open"
-          @keydown.esc.prevent="settle"
+          @keydown.esc.prevent="dismiss"
           @paste="onPaste"
         >
         <span v-if="busy" class="gv-end gv-spin" aria-hidden="true" />
@@ -153,11 +169,11 @@ onMounted(() => {
           :title="fileLink"
           aria-label="Open the file"
         >↗</a>
-        <button v-else-if="hero || field.trim()" type="button" class="gv-end" aria-label="Open" :disabled="!field.trim()" @click="open">
+        <button v-else-if="hero || field.trim()" type="button" class="gv-end" aria-label="Open" :disabled="!field.trim()" @click="keepFocus($event); open()">
           →
         </button>
       </div>
-      <button v-if="!glossary && !message" type="button" class="gv-demo" :disabled="busy" @click="demo">
+      <button v-if="!glossary && !message" type="button" class="gv-demo" :disabled="busy" @click="keepFocus($event); demo()">
         See a demo
       </button>
     </template>
