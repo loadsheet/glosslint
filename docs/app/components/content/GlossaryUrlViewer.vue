@@ -11,12 +11,22 @@ const TITLE = 'GLOSSLINT_G001'
 const route = useRoute()
 const router = useRouter()
 
-const field = ref('')
+const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+const queried = () => text(route.query.repo) || text(route.query.url)
+
+const input = useTemplateRef<HTMLInputElement>('input')
+const field = ref(queried())
 const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 let runs = 0
+let loadedQuery: { repo?: string, url?: string } = {}
+
+// The bare /viewer centres the field under a heading. A shared link, loading or not, keeps the field in the top row,
+// so it never flashes the centred page first.
+const hero = computed(() => !glossary.value && !queried())
+const fileLink = computed(() => field.value === loaded.value ? glossary.value?.source?.href : undefined)
 
 const withoutScheme = (href: string) => href.replace(/^https:\/\//, '')
 
@@ -32,13 +42,17 @@ function show(result: Resolved) {
   }
   glossary.value = next
   message.value = undefined
+  input.value?.blur()
   const { short, href } = result.source
   field.value = loaded.value = short ?? withoutScheme(href)
-  const query = short ? { repo: short } : { url: loaded.value }
-  if (route.query.repo !== query.repo || route.query.url !== query.url) {
-    const { repo: _repo, url: _url, ...rest } = route.query
-    void router.replace({ query: { ...rest, ...query } })
-  }
+  loadedQuery = short ? { repo: short } : { url: loaded.value }
+  address(loadedQuery)
+}
+
+function address(query: { repo?: string, url?: string }) {
+  if (route.query.repo === query.repo && route.query.url === query.url) return
+  const { repo: _repo, url: _url, ...rest } = route.query
+  void router.replace({ query: { ...rest, ...query } })
 }
 
 // A slow answer dims the page after 200ms; a fast one never flickers.
@@ -56,8 +70,8 @@ async function run(read: () => Promise<Resolved>) {
 }
 
 function open() {
-  const input = field.value.trim()
-  if (input) void run(() => resolveSource(input))
+  const value = field.value.trim()
+  if (value) void run(() => resolveSource(value))
 }
 
 function demo() {
@@ -67,17 +81,10 @@ function demo() {
 
 const pick = (item: MessageItem) => item.file && run(() => readGitHubFile(item.file!))
 
-function restore() {
-  field.value = loaded.value
-}
-
 // Pasting is the whole gesture: the link loads without Enter.
 function onPaste() {
   setTimeout(open)
 }
-
-const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
-const queried = () => text(route.query.repo) || text(route.query.url)
 
 // Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
 function settle() {
@@ -85,6 +92,18 @@ function settle() {
   busy.value = false
   message.value = undefined
   field.value = loaded.value
+}
+
+// Escape goes back to what is on screen, and the address follows, so a reload doesn't bring a dismissed link back.
+function dismiss() {
+  settle()
+  address(glossary.value ? loadedQuery : {})
+}
+
+// Open and See a demo turn into a spinner or go disabled while a link loads. When a key pressed them, focus moves to
+// the field so Escape still cancels. A tap leaves it alone: the field would open the keyboard.
+function keepFocus(event: MouseEvent) {
+  if (event.detail === 0) input.value?.focus({ preventScroll: true })
 }
 
 function clear() {
@@ -95,54 +114,68 @@ function clear() {
 
 // The address drives the page: a link opens its glossary, the bare /viewer empties it. `show()` writes the
 // address of what it loaded, which matches `loaded` and reads nothing again.
-function follow(input: string) {
-  if (!input) return clear()
-  if (input === loaded.value) return settle()
-  field.value = input
+function follow(value: string) {
+  if (!value) return clear()
+  if (value === loaded.value) return settle()
+  field.value = value
   busy.value = true
   open()
 }
 
-onMounted(() => watch(queried, follow, { immediate: true }))
+// With a mouse, the centred field takes focus; on touch the keyboard would cover the page.
+function focusHero() {
+  if (hero.value && matchMedia('(pointer: fine)').matches) input.value?.focus({ preventScroll: true })
+}
+
+onMounted(() => {
+  watch(queried, follow, { immediate: true })
+  watch(hero, now => now && nextTick(focusHero))
+  focusHero()
+})
 </script>
 
 <template>
-  <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
+  <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
     <template #source>
+      <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
+      <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo or a glossary.md link to read every term on one page.</p>
       <div class="gv-field">
         <input
+          ref="input"
           v-model="field"
           class="gv-url"
           type="text"
           inputmode="url"
           enterkeyhint="go"
-          aria-label="Glossary URL"
-          placeholder="GitHub repo or glossary.md URL"
+          aria-label="GitHub repo or glossary.md URL"
+          :aria-describedby="hero ? 'viewer-hint' : undefined"
+          placeholder="owner/repo or glossary.md URL"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
           :aria-busy="busy || undefined"
           @focus="($event.target as HTMLInputElement).select()"
           @keydown.enter="open"
-          @keydown.esc.prevent="restore"
+          @keydown.esc.prevent="dismiss"
           @paste="onPaste"
         >
+        <span v-if="busy" class="gv-end gv-spin" aria-hidden="true" />
         <a
-          v-if="glossary?.source && field === loaded"
-          class="gv-open"
-          :href="glossary.source.href"
+          v-else-if="fileLink"
+          class="gv-end"
+          :href="fileLink"
           target="_blank"
           rel="noreferrer"
-          :title="glossary.source.href"
+          :title="fileLink"
           aria-label="Open the file"
         >↗</a>
+        <button v-else-if="hero || field.trim()" type="button" class="gv-end" aria-label="Open" :disabled="!field.trim()" @click="keepFocus($event); open()">
+          →
+        </button>
       </div>
-      <button v-if="!glossary && !message && !busy" type="button" class="gv-demo" @click="demo">
+      <button v-if="!glossary && !message" type="button" class="gv-demo" :disabled="busy" @click="keepFocus($event); demo()">
         See a demo
       </button>
-    </template>
-    <template #empty>
-      <h1 class="sr-only">Glossary viewer</h1>
     </template>
   </GlossaryViewer>
 </template>
@@ -163,22 +196,48 @@ onMounted(() => watch(queried, follow, { immediate: true }))
   background: none;
   color: inherit;
   font: 14px var(--font-mono, ui-monospace, monospace);
+  text-overflow: ellipsis;
+  transition: border-color .15s ease-out;
 }
 .gv-url:focus { border-color: var(--gl-cyan-text, var(--ui-primary)); outline: 0; }
 .gv-url::placeholder { color: var(--ui-text-muted); }
 
-.gv-open {
+/* One slot at the end of the field: open the file, open what you typed, or wait. */
+.gv-end {
   position: absolute;
   inset: 0 0 0 auto;
   display: grid;
   place-items: center;
   width: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ui-text-muted);
+  font: inherit;
   text-decoration: none;
+  cursor: pointer;
+  transition: color .15s ease-out;
 }
-.gv-open:hover { color: var(--ui-text-highlighted); }
+.gv-end:hover:not(:disabled) { color: var(--ui-text-highlighted); }
+.gv-end:disabled { opacity: .5; cursor: default; }
+.gv-end:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); outline-offset: -4px; border-radius: 8px; }
+
+.gv-spin::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gv-spin .8s linear infinite;
+}
+@keyframes gv-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .gv-spin::after { content: "→"; width: auto; height: auto; border: 0; opacity: .5; animation: none; }
+}
 
 .gv-demo {
+  position: relative;
   margin-top: 10px;
   padding: 4px 12px;
   border: 1px solid var(--ui-border);
@@ -187,11 +246,56 @@ onMounted(() => watch(queried, follow, { immediate: true }))
   color: var(--ui-text-muted);
   font-size: 13px;
   cursor: pointer;
-  transition: color .15s ease-out, border-color .15s ease-out;
+  transition: color .15s ease-out, border-color .15s ease-out, opacity .15s ease-out;
 }
-.gv-demo:hover { color: var(--ui-text-highlighted); border-color: var(--ui-border-accented); }
+.gv-demo:hover:not(:disabled) { color: var(--ui-text-highlighted); border-color: var(--ui-border-accented); }
+.gv-demo:disabled { opacity: .5; cursor: default; }
+.gv-demo:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); outline-offset: 2px; }
+
+/* The bare /viewer: one centred column, the field a little above the middle of the screen. */
+.is-hero :deep(.gv-in) { max-width: 592px; }
+.is-hero :deep(.gv-top) { padding-top: max(40px, calc((100svh - var(--gv-top)) * .42 - 125px)); }
+.is-hero :deep(.gv-out) { min-height: 40svh; }
+.is-hero :deep(.gv-msg) { display: block; padding: 4px 0 0; }
+.is-hero :deep(.gv-msg-1) { font-size: 15px; }
+
+.gv-hero-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-wrap: balance;
+}
+.glossary-url-viewer .gv-hero-hint {
+  margin: 8px 0 24px;
+  color: var(--ui-text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+.is-hero .gv-url {
+  height: 48px;
+  padding: 0 44px 0 14px;
+  border-color: var(--ui-border-accented);
+  border-radius: 12px;
+  background: var(--ui-bg-elevated);
+  font-size: 16px;
+}
+.is-hero .gv-url:focus { border-color: var(--gl-cyan-text, var(--ui-primary)); box-shadow: var(--gl-glow-ring); }
+.is-hero .gv-end { width: 44px; }
+.is-hero .gv-demo {
+  display: block;
+  height: 32px;
+  margin: 14px auto 0;
+  padding: 0 14px;
+}
 
 @container (max-width: 559px) {
   .gv-url { font-size: 16px; }
+  .is-hero :deep(.gv-top) { padding-top: 56px; }
+  .gv-hero-title { font-size: 24px; }
+  /* A 44px tap target around the 32px chip. */
+  .is-hero .gv-demo::before { content: ""; position: absolute; inset: -6px 0; }
 }
 </style>

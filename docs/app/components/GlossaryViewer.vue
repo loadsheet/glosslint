@@ -10,7 +10,7 @@ import type { MessageItem, SourceMessage } from '~/glossary-viewer/source'
 const props = withDefaults(defineProps<{
   /** Prefixes the ids of entries, so two viewers on one page link to their own. */
   id: string
-  /** Nothing to read yet: the `empty` slot shows instead. */
+  /** Nothing to read yet: only the `source` slot shows. */
   glossary?: LoadedGlossary
   /** Shown instead of the glossary, such as why a link didn't load. */
   message?: SourceMessage
@@ -29,8 +29,6 @@ const emit = defineEmits<{
 defineSlots<{
   /** The left of the top bar: a URL field, a file path. */
   source?: () => unknown
-  /** What the page shows before anything is loaded. */
-  empty?: () => unknown
 }>()
 
 const query = ref('')
@@ -129,9 +127,7 @@ function clearQuery(event: KeyboardEvent) {
         </ul>
       </div>
 
-      <slot v-else-if="!glossary" name="empty" />
-
-      <template v-else-if="!q">
+      <template v-else-if="glossary && !q">
         <header v-if="glossary.intro || shownProblems.length || rules.length" class="gv-head">
           <p v-if="glossary.intro" class="gv-lede">{{ glossary.intro }}</p>
           <dl v-if="shownProblems.length" class="gv-rows gv-problems">
@@ -167,7 +163,7 @@ function clearQuery(event: KeyboardEvent) {
         </section>
       </template>
 
-      <template v-else>
+      <template v-else-if="glossary">
         <ol v-if="hits.length" class="gv-list">
           <li v-for="hit in hits.slice(0, 30)" :id="entryId(hit.term)" :key="hit.term.term" class="gv-e">
             <GlossaryViewerEntry :term="hit.term" :glossary="glossary" :href="`#${entryId(hit.term)}`" :level="2" :marked="marked" :origin="originOf(hit.term)" />
