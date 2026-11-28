@@ -2,8 +2,9 @@ import { cp, mkdir, rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { detectHost } from 'vite-hub'
 
-// Local builds and CI run on Node with SQLite. `vitehub deploy --host cloudflare` sets VITEHUB_HOST, so the deploy
-// builds the Worker with the D1 database and KV namespace that it provisions and records in .vitehub/provision.json.
+// Local builds and CI run on Node with SQLite. Cloudflare Workers Builds deploys main: it sets WORKERS_CI, so its build
+// targets Cloudflare with the D1 database and KV namespace pinned below, and `pnpm run deploy` applies D1 migrations and
+// uploads the Worker. `vitehub deploy --host cloudflare` (which sets VITEHUB_HOST) still deploys by hand.
 const host = detectHost() ?? 'node'
 
 const root = new URL('./', import.meta.url)
@@ -78,8 +79,10 @@ export default defineNuxtConfig({
   vitehub: {
     name: 'glosslint-docs',
     // The CMS keeps editor sessions here. Pages and their history live in the GitHub repository.
+    // databaseId pins the D1 database that `vitehub deploy` created, for the same reason as the KV namespaceId below:
+    // Workers Builds builds from a clean checkout without app/.vitehub/provision.json.
     database: host === 'cloudflare'
-      ? { driver: 'cloudflare', databaseName: 'glosslint-docs', migrateOnDeploy: true }
+      ? { driver: 'cloudflare', databaseName: 'glosslint-docs', databaseId: '111a780d-e9a2-491c-9a6d-e731653a8f69', migrateOnDeploy: true }
       : true,
     // Content keeps GitHub answers that never change (commits, trees, archives) here, so a new Worker isolate opens the
     // Console overview with a few GitHub requests instead of reading every commit again.
