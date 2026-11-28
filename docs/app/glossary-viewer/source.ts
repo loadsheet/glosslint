@@ -1,4 +1,4 @@
-// Reads a glossary from what a reader pastes into the viewer's field: `owner/repo`, a GitHub link to a repo, folder or
+// Reads a glossary from what a reader pastes into the viewer's field: `owner/repo` or `owner/repo/folder`, a GitHub link to a repo, folder or
 // file, or the link to any Markdown file whose server allows the browser to read it. GitHub's raw files allow every
 // origin, and its trees API answers 60 requests an hour without a token, which finds a glossary that isn't at the root.
 import type { GlossarySource } from './model.ts'
@@ -20,8 +20,15 @@ export type Parsed =
 /** What the field holds: a GitHub file, a GitHub repo or folder to look in, another URL, or nothing to read. */
 export function parseSource(input: string): Parsed {
   const value = input.trim()
-  const short = value.match(/^([\w-]+)\/([\w.-]+)$/)
-  if (short) return { folder: { owner: short[1]!, repo: short[2]!.replace(/\.git$/, ''), ref: 'HEAD', dir: '' } }
+  // GitHub owners have no dots, so `owner/…` can't be a host name.
+  const short = value.match(/^([\w-]+)\/([\w.-]+)((?:\/[^/\s]+)*)\/?$/)
+  if (short) {
+    const [, owner, name, rest] = short as [string, string, string, string]
+    const repo = name.replace(/\.git$/, '')
+    const path = rest.slice(1)
+    if (path.endsWith('.md')) return { file: { owner, repo, ref: 'HEAD', path } }
+    return { folder: { owner, repo, ref: 'HEAD', dir: path } }
+  }
   let url: URL
   try {
     url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`)
@@ -46,10 +53,22 @@ export function parseSource(input: string): Parsed {
   return { url: url.href }
 }
 
-/** How a GitHub file reads in the viewer's header, and the GitHub page it links to. */
+/** How a GitHub file reads in the viewer, the GitHub page it links to, and its short name when it has one. */
 export function gitHubSource({ owner, repo, ref, path }: GitHubFile): GlossarySource {
-  const dir = path.endsWith(GLOSSARY) ? path.slice(0, -GLOSSARY.length).replace(/\/$/, '') : path
-  return { label: `${owner}/${repo}${dir ? ` · ${dir}` : ''}`, href: `https://github.com/${owner}/${repo}/blob/${ref}/${path}` }
+  const glossary = path === GLOSSARY || path.endsWith(`/${GLOSSARY}`)
+  const dir = glossary ? path.slice(0, -GLOSSARY.length).replace(/\/$/, '') : path
+  return {
+    label: `${owner}/${repo}${dir ? ` · ${dir}` : ''}`,
+    href: `https://github.com/${owner}/${repo}/blob/${ref}/${path}`,
+    short: glossary && ref === 'HEAD' ? shortName(owner, repo, dir) : undefined,
+  }
+}
+
+// Only a name that reads back as the same folder: a folder called `notes.md` or `Team Docs` keeps its full link.
+function shortName(owner: string, repo: string, dir: string) {
+  const name = `${owner}/${repo}${dir ? `/${dir}` : ''}`
+  const back = parseSource(name)
+  return 'folder' in back && back.folder.owner === owner && back.folder.repo === repo && back.folder.dir === dir ? name : undefined
 }
 
 /** A link in a message: a page of the docs, or a file to open. */

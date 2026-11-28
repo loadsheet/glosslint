@@ -62,8 +62,8 @@ export default defineNuxtConfig({
       section: 'guide',
       links: [
         { label: 'Guide', to: '/guide' },
-        { label: 'Integrations', to: '/integrations' },
         { label: 'glossary.md', to: '/guide/glossary' },
+        { label: 'Viewer', to: '/viewer' },
         { label: 'Playground', to: '/playground', icon: 'i-lucide-play' },
       ],
     },
