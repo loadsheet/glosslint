@@ -183,7 +183,7 @@ describe("glosslint export", () => {
     );
     const args = ["export", "--glossary", "NUXT.md", "--merge", "glossary.yml"];
     expect(parse((await run(["export", "--glossary", "NUXT.md"], dir)).stdout)).toEqual([
-      { term: "Nuxt", translations: { fr: "Nuxt" } },
+      { term: "Nuxt", translations: { fr: "Nuxt" }, doNotTranslate: true },
     ]);
     const result = await run(args, dir);
     expect(result).toMatchObject({ code: 0, stderr: "" });

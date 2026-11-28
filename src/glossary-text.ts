@@ -264,14 +264,17 @@ interface Doc {
   terms: TermNode[];
 }
 
-/** Splits a comma list, keeping commas inside backticks. */
-function splitCommas(text: string): string[] {
+/** Splits a comma list, keeping commas inside backticks and, with `parens`, inside parentheses. */
+function splitCommas(text: string, { parens = false } = {}): string[] {
   const parts: string[] = [];
   let current = "";
   let inCode = false;
+  let depth = 0;
   for (const char of text) {
     if (char === "`") inCode = !inCode;
-    if (char === "," && !inCode) {
+    else if (parens && !inCode && char === "(") depth++;
+    else if (parens && !inCode && char === ")") depth = Math.max(0, depth - 1);
+    if (char === "," && !inCode && depth === 0) {
       parts.push(current);
       current = "";
     } else current += char;
@@ -311,9 +314,9 @@ function parseDecision(value: string): TranslationDecision | undefined {
   return gloss === undefined ? undefined : { decision: "keep-gloss", gloss: gloss.trim() };
 }
 
-/** The source of a `Forms` entry written as `/pattern/`, with or without backticks around it. */
+/** The source of a `Forms` entry written as `` `/pattern/` ``; a bare `/api/` is a plain form. */
 function formPattern(form: string): string | undefined {
-  return /^(`?)\/(.*)\/\1$/.exec(form)?.[2];
+  return /^`\/(.*)\/`$/.exec(form)?.[1];
 }
 
 /** A single word that is one capital or has a capital after its first letter, such as `DP`, `D` or `eB`. */
@@ -730,7 +733,9 @@ class Reader {
     }
     if (!inline) return node;
     if (spec.comma) {
-      node.items = splitCommas(inline).map((part) => ({ line, bullet: "", lines: [part] }));
+      // A gloss such as `keep (couche, calque)` holds commas, so Translations doesn't split inside parentheses.
+      const parts = splitCommas(inline, { parens: spec.name === "Translations" });
+      node.items = parts.map((part) => ({ line, bullet: "", lines: [part] }));
       return node;
     }
     this.add(

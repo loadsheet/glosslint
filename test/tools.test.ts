@@ -36,7 +36,7 @@ Translations:
 - pt: \`keep\`
 Forms:
 - en: day-pass, daypass
-- fr: forfait jour, \`/forfaits? journ[ée]es?/\`, forfait (1 jour)
+- fr: forfait jour, \`/forfaits? journ[ée]es?/\`, forfait (1 jour), \`forfait 1.0, jour\`
 Hints:
 - fr: Masculine: le forfait.
 
@@ -273,10 +273,13 @@ describe("toX18nGlossary", () => {
           de: "Day Pass",
           it: "Day Pass",
         },
-        forms: { en: ["day-pass", "daypass"], fr: ["forfait jour", "forfait (1 jour)"] },
+        forms: {
+          en: ["day-pass", "daypass"],
+          fr: ["forfait jour", "forfait (1 jour)", "`forfait 1.0, jour`"],
+        },
         note: 'Unlimited rides for one day. it: keep, gloss as "abbonamento giornaliero"',
       },
-      { term: "Nuxt", translations: { fr: "Nuxt" } },
+      { term: "Nuxt", translations: { fr: "Nuxt" }, doNotTranslate: true },
       { term: "eBike", doNotTranslate: true },
     ]);
   });
@@ -311,7 +314,12 @@ describe("toDiglotGlossary", () => {
           note: "Masculine: le forfait.",
           decision: "translate",
           target: "forfait journée",
-          accept: ["forfait jour", "forfait \\(1 jour\\)", "forfaits? journ[ée]es?"],
+          accept: [
+            "forfait jour",
+            "forfait \\(1 jour\\)",
+            "forfait 1\\.0, jour",
+            "forfaits? journ[ée]es?",
+          ],
         },
       },
       {

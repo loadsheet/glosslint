@@ -333,8 +333,8 @@ Translations:
 - nl: laag
 Forms:
 - en: layers
-- fr: couches, \`/couches? (?:de |du )?base/\`, /calques?/
-- es: /capas?/
+- fr: couches, \`/couches? (?:de |du )?base/\`, \`/calques?/\`
+- es: \`/capas?/\`
 Hints:
 - de: der Layer, die Layer (nicht "Schicht")
 - fr: Gardez "layer" en italique.
@@ -391,13 +391,13 @@ Hints:
     expect(problem("Translations:\n- fr: ``")).toBe(
       "GLOSSLINT_G006 5 fr in Translations has no translation.",
     );
-    expect(problem("Forms:\n- fr: couches, /couche(/")).toBe(
-      "GLOSSLINT_G006 5 The pattern /couche(/ in Forms does not compile: Invalid regular expression: /couche(/u: Unterminated group.",
+    expect(problem("Forms:\n- fr: couches, `/couche(/`")).toBe(
+      "GLOSSLINT_G006 5 The pattern `/couche(/` in Forms does not compile: Invalid regular expression: /couche(/u: Unterminated group.",
     );
     // `\-` outside a class is valid without the `u` flag and invalid with it.
     expect(problem("Forms:\n- fr: `/a\\-b/`")).toMatch(/^GLOSSLINT_G006 5 The pattern `\/a\\-b\/`/);
-    expect(problem("Forms:\n- fr: //")).toBe(
-      "GLOSSLINT_G006 5 The pattern // in Forms does not compile: it is empty.",
+    expect(problem("Forms:\n- fr: `//`")).toBe(
+      "GLOSSLINT_G006 5 The pattern `//` in Forms does not compile: it is empty.",
     );
     expect(problem("Hints:\n- de: der Layer\n- DE: die Layer")).toBe(
       'GLOSSLINT_G005 6 Hints lists DE twice in "Layer".',
@@ -407,7 +407,29 @@ Hints:
     );
     expect(problem("Hints:\n- de:")).toBe("GLOSSLINT_G006 5 de in Hints has no hint.");
     expect(readGlossary(term("Translations:\n- fr: keep ()")).corpus).toBeUndefined();
-    expect(readGlossary(term("Forms:\n- fr: /couche(/")).corpus).toBeUndefined();
+    expect(readGlossary(term("Forms:\n- fr: `/couche(/`")).corpus).toBeUndefined();
+  });
+
+  it("reads a bare /…/ form as a form, as before patterns existed, and only a backticked one as a pattern", () => {
+    const { corpus, problems } = readGlossary(
+      "# Glossary\n\n## API route\nForms:\n- en: /api/, /couche(/, `/v[0-9]+/`\n",
+    );
+    expect(problems).toEqual([]);
+    const term = corpus!.terms.at(-1)!;
+    expect(term.forms).toEqual({ en: ["/api/", "/couche(/"] });
+    expect(term.patterns).toEqual({ en: ["v[0-9]+"] });
+  });
+
+  it("keeps a gloss with a comma whole when Translations is on the field's line", () => {
+    const { corpus, problems } = readGlossary(
+      "# Glossary\n\n## Layer\nTranslations: fr: keep (couche, calque), de: keep, es: capa\n",
+    );
+    expect(problems).toEqual([]);
+    expect(termDecisions(corpus!.terms.at(-1)!)).toEqual({
+      fr: { decision: "keep-gloss", gloss: "couche, calque" },
+      de: { decision: "keep" },
+      es: { decision: "translate", target: "capa" },
+    });
   });
 
   it("puts Hints after Forms in the canonical form, always as a - list", () => {

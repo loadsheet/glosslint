@@ -158,6 +158,38 @@ terms:
     expect(result.updated).toEqual([]);
   });
 
+  it("adds no caseSensitive to an entry without one, and writes it on a new entry", () => {
+    const result = mergeDiglotGlossary(file, [
+      input({ term: "bundle", match: "\\bbundles?\\b", caseSensitive: true, decision: "keep" }),
+      input({ term: "Nuxt", match: "\\bNuxt\\b", caseSensitive: true, decision: "keep" }),
+    ]);
+    expect(result.text).toBe(`${file}  - term: Nuxt
+    match: \\bNuxt\\b
+    caseSensitive: true
+    decision: keep
+`);
+    expect(result).toMatchObject({ added: ["Nuxt"], updated: [], unchanged: ["bundle"] });
+  });
+
+  it("writes changed and new entries with the line ending of a CRLF file", () => {
+    const crlf = file.replaceAll("\n", "\r\n");
+    const entries = [
+      input({ term: "layer", decision: "translate", target: "couche", accept: ["couches?"] }),
+      input({ term: "hydration", decision: "translate", target: "hydratation" }),
+    ];
+    const first = mergeDiglotGlossary(crlf, entries).text;
+    expect(first).not.toMatch(/[^\r]\n/);
+    expect(first).toContain(
+      "    target: couche\r\n    accept:\r\n      - couches?\r\n  # Kept by hand.\r\n",
+    );
+    expect(
+      first.endsWith(
+        "  - term: hydration\r\n    decision: translate\r\n    target: hydratation\r\n",
+      ),
+    ).toBe(true);
+    expect(mergeDiglotGlossary(first, entries).text).toBe(first);
+  });
+
   it("adds accept patterns the entry lacks and removes none", () => {
     const result = mergeDiglotGlossary(file, [
       input({
