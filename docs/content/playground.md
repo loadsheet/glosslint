@@ -7,6 +7,8 @@ render: app/playground/render.ts
 tabs:
   - value: terminal
     label: Terminal
+  - value: glossary
+    label: Glossary
 examples:
   - id: bike-share
     label: Bike share
