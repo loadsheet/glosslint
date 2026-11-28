@@ -60,8 +60,15 @@ export function gitHubSource({ owner, repo, ref, path }: GitHubFile): GlossarySo
   return {
     label: `${owner}/${repo}${dir ? ` · ${dir}` : ''}`,
     href: `https://github.com/${owner}/${repo}/blob/${ref}/${path}`,
-    short: glossary && ref === 'HEAD' ? `${owner}/${repo}${dir ? `/${dir}` : ''}` : undefined,
+    short: glossary && ref === 'HEAD' ? shortName(owner, repo, dir) : undefined,
   }
+}
+
+// Only a name that reads back as the same folder: a folder called `notes.md` or `Team Docs` keeps its full link.
+function shortName(owner: string, repo: string, dir: string) {
+  const name = `${owner}/${repo}${dir ? `/${dir}` : ''}`
+  const back = parseSource(name)
+  return 'folder' in back && back.folder.owner === owner && back.folder.repo === repo && back.folder.dir === dir ? name : undefined
 }
 
 /** A link in a message: a page of the docs, or a file to open. */

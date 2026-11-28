@@ -76,14 +76,28 @@ function onPaste() {
   setTimeout(open)
 }
 
-onMounted(() => {
-  const { repo, url } = route.query
-  const input = typeof repo === 'string' && repo ? repo : typeof url === 'string' && url ? url : ''
-  if (!input) return
+const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+const queried = () => text(route.query.repo) || text(route.query.url)
+
+function clear() {
+  runs++ // an answer still on its way is dropped
+  busy.value = false
+  glossary.value = undefined
+  message.value = undefined
+  field.value = loaded.value = ''
+}
+
+// The address drives the page: a link opens its glossary, the bare /viewer empties it. `show()` writes the
+// address of what it loaded, which matches `loaded` and reads nothing again.
+function follow(input: string) {
+  if (!input) return clear()
+  if (input === loaded.value) return
   field.value = input
   busy.value = true
   open()
-})
+}
+
+onMounted(() => watch(queried, follow, { immediate: true }))
 </script>
 
 <template>
