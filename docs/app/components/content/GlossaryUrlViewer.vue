@@ -79,19 +79,25 @@ function onPaste() {
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const queried = () => text(route.query.repo) || text(route.query.url)
 
-function clear() {
-  runs++ // an answer still on its way is dropped
+// Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
+function settle() {
+  runs++
   busy.value = false
-  glossary.value = undefined
   message.value = undefined
-  field.value = loaded.value = ''
+  field.value = loaded.value
+}
+
+function clear() {
+  glossary.value = undefined
+  loaded.value = ''
+  settle()
 }
 
 // The address drives the page: a link opens its glossary, the bare /viewer empties it. `show()` writes the
 // address of what it loaded, which matches `loaded` and reads nothing again.
 function follow(input: string) {
   if (!input) return clear()
-  if (input === loaded.value) return
+  if (input === loaded.value) return settle()
   field.value = input
   busy.value = true
   open()
