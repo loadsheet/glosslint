@@ -238,7 +238,7 @@ npx glosslint export --note short --merge ../translations/glossary.yml
 ~ prerendering (Prerender): note, forms
 ```
 
-`--diglot <locale>` exports that locale's [diglot glossary](/integrations/x18n#exporting-a-locale-to-diglot) instead, a `terms:` map with each term's decision, `accept` patterns, hint and a generated `match`, for the terms that have an item for the locale in `Translations`. With `--merge`, it writes into the locale's file in place, keeps the file's `match`, `caseSensitive`, other keys and comments, and prints the same `+` and `~` lines after a summary that also counts the entries whose own `match` it kept:
+`--diglot <locale>` exports that locale's [diglot glossary](/integrations/x18n#exporting-a-locale-to-diglot) instead, a `terms:` map with each term's decision, `accept` patterns, hint and a generated `match`, for the terms that have an item for the locale in `Translations`. With `--merge`, it writes into the locale's file in place, keeps the file's `match` and `caseSensitive` (or their absence), other keys and comments, and prints the same `+` and `~` lines after a summary that also counts the entries whose own `match` it kept:
 
 ```sh
 npx glosslint export --diglot fr --merge ../translations/fr/glossary.yml

@@ -310,7 +310,9 @@ export function toX18nGlossary(
       .join(" ");
     // Glosses read as diglot's own x18n export writes them, after the description.
     const note = [description, glosses.join("; ")].filter(Boolean).join(" ");
-    const keep = term.case === "exact" && decisions.length === 0;
+    // A merge reads keep and keep-gloss as doNotTranslate, so only a translate clears the flag.
+    const keep =
+      term.case === "exact" && decisions.every(([, decision]) => decision.decision !== "translate");
     return {
       term: term.term,
       ...(Object.keys(translations).length > 0 ? { translations } : {}),
@@ -395,7 +397,7 @@ export function toDiglotGlossary(
     let entry: DiglotGlossaryEntry;
     if (decision.decision === "translate") {
       const accept = [
-        ...(term.forms?.[locale] ?? []).map(escapeRegExp),
+        ...(term.forms?.[locale] ?? []).map((form) => escapeRegExp(literalTarget(form))),
         ...(term.patterns?.[locale] ?? []),
       ];
       entry = {

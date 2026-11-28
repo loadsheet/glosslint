@@ -65,7 +65,7 @@ Each `##` heading starts one term. All fields below it are optional, so a bare h
 | `Case` | `spelling` by default, `exact` for one form everywhere, or `context` for label, header, and sentence casing. See [Casing rules](/guide/casing). |
 | `Casing` | Overrides the glossary's `Casing` for this term, such as `label as-written`. Setting `Casing` without `Case` treats the term as `context`. See [Casing rules](/guide/casing). |
 | `Translations` | The term's translation per locale, as `locale: translation`, or a decision: `keep`, `keep (gloss)` or `translate`. See [Translations and forms](#translations-and-forms). |
-| `Forms` | Other forms of the term per locale, as `locale: form, form`. A form written `/pattern/` is a regular expression. See [Translations and forms](#translations-and-forms). |
+| `Forms` | Other forms of the term per locale, as `locale: form, form`. A form written `` `/pattern/` ``, in backticks, is a regular expression. See [Translations and forms](#translations-and-forms). |
 | `Hints` | A note for translators per locale, as a `-` list of `locale: hint`. See [Translations and forms](#translations-and-forms). |
 
 For options this file has no field for, such as `skip`, `wholeLabel`, or merging corpora, use [`defineCorpus`](/guide/corpus).
@@ -156,7 +156,7 @@ A `Translations` value can also say what to do instead of giving a translation:
 | `translate` | Translate the term, with no set translation. |
 | `` `keep` `` | The translation is the word "keep". Backticks make any value literal. |
 
-A `Forms` entry written `/pattern/` is a regular expression that a translation of the term may also match, compiled with the `u` flag. Wrap it in backticks when it holds a comma. `Hints` holds a note for each locale's translators, such as the article to use, and is always a `-` list:
+A `Forms` entry written `` `/pattern/` ``, in backticks, is a regular expression that a translation of the term may also match, compiled with the `u` flag. A bare `/api/` stays a plain form. A gloss may hold commas, as in `fr: keep (couche, calque)`. `Hints` holds a note for each locale's translators, such as the article to use, and is always a `-` list:
 
 ```md
 ## Layer
