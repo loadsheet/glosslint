@@ -52,7 +52,7 @@ export default defineNuxtConfig({
   docs: {
     site: {
       name: 'glosslint',
-      url: 'https://glosslint.onmax.me',
+      url: 'https://glosslint.loadsheet.dev',
       description: 'Lint your product vocabulary in code, source messages and docs from one glossary.',
       // The tile with its colors, as the README and the favicon show it.
       logo: { light: '/logo.svg' },
@@ -67,7 +67,7 @@ export default defineNuxtConfig({
         { label: 'Playground', to: '/playground', icon: 'i-lucide-play' },
       ],
     },
-    github: { repo: 'onmax/glosslint', dir: 'docs/content' },
+    github: { repo: 'loadsheet/glosslint', dir: 'docs/content' },
     socials: [
       { label: 'glosslint on npmx', icon: 'i-glosslint-npmx', to: 'https://npmx.dev/package/glosslint' },
       { label: '@_onmax on X', icon: 'i-simple-icons-x', to: 'https://x.com/_onmax' },
@@ -109,8 +109,12 @@ export default defineNuxtConfig({
   nitro: {
     cloudflare: {
       wrangler: {
-        // glosslint.onmax.me is a custom domain of the Worker. The onmax.me zone is on the same Cloudflare account.
-        routes: [{ pattern: 'glosslint.onmax.me', custom_domain: true }],
+        // Custom domains of the Worker; both zones are on the same Cloudflare account. glosslint.onmax.me, the old domain,
+        // stays attached so its proxied record carries the onmax.me zone's 301 to glosslint.loadsheet.dev.
+        routes: [
+          { pattern: 'glosslint.loadsheet.dev', custom_domain: true },
+          { pattern: 'glosslint.onmax.me', custom_domain: true },
+        ],
         workers_dev: false,
         // The public key of the ViteHub Console link (app c74a8682), so the Console's signed requests verify.
         vars: { VITEHUB_CONSOLE_KEY_CONSOLE_C74A8682: 'l3WoQCIu2-0Pe9h8XX6Keb6agNA-yridVqDAjCn6Vf8' },

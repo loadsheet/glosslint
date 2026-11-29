@@ -13,7 +13,7 @@ To read a glossary with your team, paste its GitHub link into the [glossary view
 ```md [.agents/glossary.md]
 # Glossary
 
-<!-- Format and checks: https://glosslint.onmax.me/guide/glossary -->
+<!-- Format and checks: https://glosslint.loadsheet.dev/guide/glossary -->
 
 The words the rider app and the help center use.
 
@@ -201,13 +201,13 @@ See [Config and glossary errors](/guide/config-errors) for every code and how to
 
 ## Reading the file from your own tool
 
-Import `fromGlossary` or `readGlossary` from `glosslint` to parse a glossary in JavaScript or TypeScript. For exact parsing rules or readers in another language, read [`src/glossary-text.ts`](https://github.com/onmax/glosslint/blob/main/src/glossary-text.ts).
+Import `fromGlossary` or `readGlossary` from `glosslint` to parse a glossary in JavaScript or TypeScript. For exact parsing rules or readers in another language, read [`src/glossary-text.ts`](https://github.com/loadsheet/glosslint/blob/main/src/glossary-text.ts).
 
 ::code-group
 ```md [.agents/glossary.md]
 # Glossary
 
-<!-- Format and checks: https://glosslint.onmax.me/guide/glossary -->
+<!-- Format and checks: https://glosslint.loadsheet.dev/guide/glossary -->
 
 The words the rider app and the help center use.
 

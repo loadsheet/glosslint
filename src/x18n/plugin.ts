@@ -191,7 +191,7 @@ export function createPlugin(corpus: Corpus, options: PluginSettings = {}): Plug
     name: "glosslint",
     checks: CHECKS.map(({ code, ...check }) => ({
       ...check,
-      docs: "https://github.com/onmax/glosslint#readme",
+      docs: "https://glosslint.loadsheet.dev/integrations/x18n",
       *run(ctx: CheckContext) {
         for (const item of items(ctx)) if (item.code === code) yield item.diagnostic;
       },

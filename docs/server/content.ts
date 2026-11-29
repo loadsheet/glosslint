@@ -2,11 +2,11 @@ import cms from 'vite-hub/cms'
 import { defineContent } from 'vite-hub/content'
 import { docsCollection } from 'vite-hub/docs'
 
-// The ViteHub Console edits the docs pages. A save commits to a draft branch of onmax/glosslint, and a publish opens a
+// The ViteHub Console edits the docs pages. A save commits to a draft branch of loadsheet/glosslint, and a publish opens a
 // pull request into main. Both sign in to GitHub as the Personal Project CMS App (VITEHUB_GITHUB_APP_ID and
 // VITEHUB_GITHUB_PRIVATE_KEY on the Worker).
 export default defineContent({
-  extends: [cms, { repo: 'onmax/glosslint', publish: 'pr' }],
+  extends: [cms, { repo: 'loadsheet/glosslint', publish: 'pr' }],
   collections: { docs: docsCollection({ path: 'docs/content/**/*.md' }) },
   // The repository is public, so anyone reads published pages: /llms.txt, /sitemap.md, Markdown copies and /mcp.
   access: 'public',
