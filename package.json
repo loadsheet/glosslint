@@ -16,13 +16,13 @@
     "writing",
     "x18n"
   ],
-  "homepage": "https://glosslint.onmax.me",
-  "bugs": "https://github.com/onmax/glosslint/issues",
+  "homepage": "https://glosslint.loadsheet.dev",
+  "bugs": "https://github.com/loadsheet/glosslint/issues",
   "license": "MIT",
   "author": "onmax",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/onmax/glosslint.git"
+    "url": "git+https://github.com/loadsheet/glosslint.git"
   },
   "bin": {
     "glosslint": "./dist/cli.mjs"

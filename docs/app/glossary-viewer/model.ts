@@ -7,7 +7,7 @@ import inclusive from '../../../src/presets/inclusive.ts'
 import tech from '../../../src/presets/tech.ts'
 import type { Avoid, CaseStyle, Corpus, Finding, Matcher, Term } from '../../../src/types.ts'
 
-/** Where a glossary came from, as the header links it: `onmax/glosslint · examples/basic`. */
+/** Where a glossary came from, as the header links it: `loadsheet/glosslint · examples/basic`. */
 export interface GlossarySource {
   label: string
   href: string

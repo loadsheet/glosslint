@@ -4,26 +4,26 @@
 
 [![npm version](https://comark-ui.onmax.me/badge.svg?source=npm-version&package=glosslint&label=glosslint&icon=npm)](https://www.npmjs.com/package/glosslint)
 [![npm downloads](https://comark-ui.onmax.me/badge.svg?source=npm-downloads&package=glosslint&period=month&icon=npm)](https://www.npmjs.com/package/glosslint)
-[![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=onmax%2Fglosslint&workflow=pkg-pr-new.yml&icon=github)](https://github.com/onmax/glosslint/actions/workflows/pkg-pr-new.yml)
+[![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=loadsheet%2Fglosslint&workflow=pkg-pr-new.yml&icon=github)](https://github.com/loadsheet/glosslint/actions/workflows/pkg-pr-new.yml)
 [![license: MIT](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](./LICENSE)
 
 <!-- /automd -->
 
-[![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=glosslint.onmax.me)](https://glosslint.onmax.me)
+[![docs](https://comark-ui.onmax.me/badge.svg?label=docs&value=glosslint.loadsheet.dev)](https://glosslint.loadsheet.dev)
 
 glosslint checks your product's vocabulary against one Markdown file, `.agents/glossary.md`. People and coding agents read that file directly, while ESLint, Oxlint, x18n and the CLI enforce it on code, source-locale messages and docs. Translated messages aren't checked: `toX18nGlossary` hands the terms, with any `translations` and `forms`, to x18n's glossary for translators, and `glosslint export --diglot <locale>` writes a locale's decisions, accepted forms and hints into its diglot glossary. Every finding carries the reason and meaning alongside the fix.
 
-[Docs](https://glosslint.onmax.me) · [Installation](https://glosslint.onmax.me/guide/installation) · [The glossary file](https://glosslint.onmax.me/guide/glossary) · [ESLint](https://glosslint.onmax.me/integrations/eslint) · [Oxlint](https://glosslint.onmax.me/integrations/oxlint) · [x18n](https://glosslint.onmax.me/integrations/x18n) · [CLI](https://glosslint.onmax.me/integrations/cli) · [For agents](https://glosslint.onmax.me/guide/agents)
+[Docs](https://glosslint.loadsheet.dev) · [Installation](https://glosslint.loadsheet.dev/guide/installation) · [The glossary file](https://glosslint.loadsheet.dev/guide/glossary) · [ESLint](https://glosslint.loadsheet.dev/integrations/eslint) · [Oxlint](https://glosslint.loadsheet.dev/integrations/oxlint) · [x18n](https://glosslint.loadsheet.dev/integrations/x18n) · [CLI](https://glosslint.loadsheet.dev/integrations/cli) · [For agents](https://glosslint.loadsheet.dev/guide/agents)
 
 ## The glossary
 
-Write your product's terms in `.agents/glossary.md`. This excerpt comes from the bike-share app in [`examples/basic/.agents/glossary.md`](https://github.com/onmax/glosslint/blob/main/examples/basic/.agents/glossary.md):
+Write your product's terms in `.agents/glossary.md`. This excerpt comes from the bike-share app in [`examples/basic/.agents/glossary.md`](https://github.com/loadsheet/glosslint/blob/main/examples/basic/.agents/glossary.md):
 
 <!-- prettier-ignore -->
 ```md
 # Glossary
 
-<!-- Format and checks: https://glosslint.onmax.me/guide/glossary -->
+<!-- Format and checks: https://glosslint.loadsheet.dev/guide/glossary -->
 
 The words the rider app and the help center use.
 
@@ -79,11 +79,11 @@ Here is one finding from `examples/basic`:
 
 ## Where it checks
 
-- [ESLint](https://glosslint.onmax.me/integrations/eslint): `glosslint()` reads `.agents/glossary.md` with no options and checks strings, comments and identifiers in JavaScript, TypeScript and Vue templates, plus YAML and JSON locale values.
-- [Nuxt and vue-i18n](https://glosslint.onmax.me/integrations/nuxt): one spread in the `withNuxt()` config, no module.
-- [Oxlint](https://glosslint.onmax.me/integrations/oxlint): add `"glosslint/oxlint"` to `jsPlugins` in `.oxlintrc.json` to run the four rules on JavaScript, TypeScript and Vue `<script>` blocks (Oxlint JS plugins are alpha).
-- [x18n](https://glosslint.onmax.me/integrations/x18n): check source-locale messages and hard-coded strings, and pass the corpus to `toX18nGlossary` for x18n's glossary.
-- [CLI](https://glosslint.onmax.me/integrations/cli): checks Markdown, MDX and text files and fixes them with `--fix`, tests term examples, prints corpora and explains words from the terminal.
+- [ESLint](https://glosslint.loadsheet.dev/integrations/eslint): `glosslint()` reads `.agents/glossary.md` with no options and checks strings, comments and identifiers in JavaScript, TypeScript and Vue templates, plus YAML and JSON locale values.
+- [Nuxt and vue-i18n](https://glosslint.loadsheet.dev/integrations/nuxt): one spread in the `withNuxt()` config, no module.
+- [Oxlint](https://glosslint.loadsheet.dev/integrations/oxlint): add `"glosslint/oxlint"` to `jsPlugins` in `.oxlintrc.json` to run the four rules on JavaScript, TypeScript and Vue `<script>` blocks (Oxlint JS plugins are alpha).
+- [x18n](https://glosslint.loadsheet.dev/integrations/x18n): check source-locale messages and hard-coded strings, and pass the corpus to `toX18nGlossary` for x18n's glossary.
+- [CLI](https://glosslint.loadsheet.dev/integrations/cli): checks Markdown, MDX and text files and fixes them with `--fix`, tests term examples, prints corpora and explains words from the terminal.
 
 ## Doctor
 
@@ -95,7 +95,7 @@ npx glosslint doctor --fix
 
 ## For agents
 
-Coding agents read `.agents/glossary.md` directly, so link it from `AGENTS.md`. When an agent is unsure which word to use, `glosslint explain "<word>"` prints the term, its meaning, its usage notes and the words to avoid. [For agents](https://glosslint.onmax.me/guide/agents) covers the editing loop by `fix.kind`.
+Coding agents read `.agents/glossary.md` directly, so link it from `AGENTS.md`. When an agent is unsure which word to use, `glosslint explain "<word>"` prints the term, its meaning, its usage notes and the words to avoid. [For agents](https://glosslint.loadsheet.dev/guide/agents) covers the editing loop by `fix.kind`.
 
 ## License
 

@@ -53,7 +53,7 @@ const messages: Record<FindingCode | "suggest", string> = {
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 function docs(description: string): Rule.RuleMetaData["docs"] {
-  return { description, url: "https://github.com/onmax/glosslint#eslint" };
+  return { description, url: "https://github.com/loadsheet/glosslint#eslint" };
 }
 
 /**

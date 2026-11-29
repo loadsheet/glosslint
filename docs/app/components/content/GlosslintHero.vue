@@ -462,7 +462,7 @@ onBeforeUnmount(() => {
         <UButton to="/guide/installation" color="primary" size="lg" trailing-icon="i-lucide-arrow-right">
           Get started
         </UButton>
-        <UButton to="https://github.com/onmax/glosslint" target="_blank" color="neutral" variant="outline" size="lg" icon="i-simple-icons-github">
+        <UButton to="https://github.com/loadsheet/glosslint" target="_blank" color="neutral" variant="outline" size="lg" icon="i-simple-icons-github">
           GitHub
         </UButton>
       </div>
