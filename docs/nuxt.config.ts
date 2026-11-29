@@ -116,8 +116,12 @@ export default defineNuxtConfig({
           { pattern: 'glosslint.onmax.me', custom_domain: true },
         ],
         workers_dev: false,
-        // The public key of the ViteHub Console link (app c74a8682), so the Console's signed requests verify.
-        vars: { VITEHUB_CONSOLE_KEY_CONSOLE_C74A8682: 'l3WoQCIu2-0Pe9h8XX6Keb6agNA-yridVqDAjCn6Vf8' },
+        // The public keys of the ViteHub Console links, so the Console's signed requests verify: app 74770fdb is
+        // glosslint.loadsheet.dev, and app c74a8682 is the old glosslint.onmax.me link, kept for its hosted comments.
+        vars: {
+          VITEHUB_CONSOLE_KEY_CONSOLE_74770FDB: '5UnlJx4AsssvycmEwyPbuOwyjy2FHaAgBsIgrVUbubI',
+          VITEHUB_CONSOLE_KEY_CONSOLE_C74A8682: 'l3WoQCIu2-0Pe9h8XX6Keb6agNA-yridVqDAjCn6Vf8',
+        },
       },
     },
   },
