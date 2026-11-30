@@ -112,7 +112,7 @@ function demo() {
 const pick = (item: MessageItem) => item.file && run(() => readGitHubFile(item.file!))
 
 // A link is one line. More than one line, or a Markdown heading, is the file itself.
-const isFile = (text: string) => /\n|^#\s/.test(text.trim())
+const isFile = (text: string) => /\n|^#{1,6}\s/.test(text.trim())
 
 // Opens a pasted or dropped file. An answer still on its way for a link is dropped, so it can't replace it.
 function openText(text: string) {
@@ -138,10 +138,7 @@ function onPaste(event: ClipboardEvent) {
 async function onDrop(event: DragEvent) {
   dragging.value = false
   const file = event.dataTransfer?.files[0]
-  const text = file ? await file.text() : event.dataTransfer?.getData('text/plain') ?? ''
-  if (file || isFile(text)) return openText(text)
-  field.value = text
-  open()
+  if (file) openText(await file.text())
 }
 
 // Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
