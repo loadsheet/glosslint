@@ -96,7 +96,7 @@ describe("formatFinding", () => {
   it("prints no color by default and ANSI color on request", () => {
     expect(formatFinding(avoid)).not.toContain("\u001B[");
     const colored = formatFinding(avoid, { color: true });
-    expect(colored).toContain("\u001B[1;31m[GLOSSLINT_AVOID]\u001B[0m");
+    expect(colored).toContain("\u001B[31m[GLOSSLINT_AVOID]\u001B[39m");
     expect(colored.replace(/\[[\d;]*m/g, "").replaceAll("\u001B", "")).toBe(formatFinding(avoid));
   });
 });

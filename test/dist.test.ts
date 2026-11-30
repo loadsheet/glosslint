@@ -17,6 +17,24 @@ import { describe, expect, it } from "vite-plus/test";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pkg = JSON.parse(readFileSync(`${root}package.json`, "utf8"));
+const colorEnv = { ...process.env, NO_COLOR: undefined, FORCE_COLOR: undefined, TERM: "xterm" };
+
+function checkColor(env: NodeJS.ProcessEnv, args: string[], isTTY = false) {
+  const preload = isTTY ? ["--import=data:text/javascript,process.stdout.isTTY=true"] : [];
+  return spawnSync(
+    process.execPath,
+    [
+      ...preload,
+      `${root}${pkg.bin.glosslint}`,
+      "check",
+      "docs",
+      "--corpus",
+      "dist.corpus.mjs",
+      ...args,
+    ],
+    { cwd: `${root}test/fixtures/cli/bike`, encoding: "utf8", env: { ...colorEnv, ...env } },
+  );
+}
 
 // Node resolves `glosslint/...` from inside the package through its own exports.
 function exportsOf(specifier: string): string[] {
@@ -79,6 +97,46 @@ describe("dist", { timeout: 60_000 }, () => {
     expect(readFileSync(`${root}${pkg.bin.glosslint}`, "utf8")).toMatch(
       /^#!\/usr\/bin\/env node\n/,
     );
+  });
+
+  it("honors flags, environment settings, and stdout when choosing color", () => {
+    const conflict = { NO_COLOR: "1", FORCE_COLOR: "1" };
+    const cases: Array<[NodeJS.ProcessEnv, string[], boolean, boolean]> = [
+      [conflict, [], true, false],
+      [conflict, ["--color"], false, true],
+      [{ FORCE_COLOR: "1" }, ["--no-color"], true, false],
+      [{ FORCE_COLOR: "1", TERM: "dumb" }, [], false, true],
+      [{ FORCE_COLOR: "0" }, [], true, false],
+      [{ TERM: "dumb" }, [], true, false],
+      [{}, [], true, true],
+      [{}, [], false, false],
+    ];
+    for (const [env, args, isTTY, colored] of cases) {
+      const result = checkColor(env, args, isTTY);
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(1);
+      expect(result.stdout.includes("\u001B["), JSON.stringify({ env, args, isTTY })).toBe(colored);
+      expect(result.stderr).toBe("");
+    }
+  });
+
+  it("keeps package imports and JSON checks quiet with conflicting color settings", () => {
+    const env = { NO_COLOR: "1", FORCE_COLOR: "1" };
+    const imported = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", 'await import("glosslint")'],
+      { cwd: root, encoding: "utf8", env: { ...colorEnv, ...env } },
+    );
+    expect(imported.error).toBeUndefined();
+    expect(imported.status).toBe(0);
+    expect(imported.stdout).toBe("");
+    expect(imported.stderr).toBe("");
+
+    const json = checkColor(env, ["--no-color", "--format", "json"]);
+    expect(json.error).toBeUndefined();
+    expect(json.status).toBe(1);
+    expect(json.stderr).toBe("");
+    expect(JSON.parse(json.stdout).summary).toMatchObject({ files: 4, findings: 5 });
   });
 
   it("runs all four commands on a corpus module that imports glosslint by name", () => {

@@ -106,7 +106,7 @@ describe("glosslint check", () => {
 
   it("colors the tree with --color", async () => {
     const { stdout } = await run(["docs/notes.txt", "--color"]);
-    expect(stdout).toContain("\u001B[1;31m[GLOSSLINT_TERM]\u001B[0m");
+    expect(stdout).toContain("\u001B[31m[GLOSSLINT_TERM]\u001B[39m");
     const plain = await run(["docs/notes.txt", "--no-color"]);
     expect(plain.stdout).not.toContain("\u001B[");
   });

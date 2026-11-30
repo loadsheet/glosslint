@@ -23,7 +23,7 @@ npx glosslint check docs --corpus glosslint/presets/tech
 
 Passing both `--corpus` and `--glossary` exits `2` with `GLOSSLINT_USAGE`. A missing glossary file or module exits `2` with `GLOSSLINT_C009`.
 
-`glosslint doctor` reads only the glossary file (`.agents/glossary.md` or `--glossary <path>`), never a corpus module. `check`, `test`, and `doctor` also accept `--color`, which is on by default when writing to a terminal unless `NO_COLOR` is set.
+`glosslint doctor` reads only the glossary file (`.agents/glossary.md` or `--glossary <path>`), never a corpus module. For text output, `check`, `test`, and `doctor` accept `--color` and `--no-color` to override automatic detection. Without either flag, a non-empty `NO_COLOR` disables color even if `FORCE_COLOR` is set. Otherwise, `FORCE_COLOR=0` or `FORCE_COLOR=false` disables color, and any other set value enables it. If neither environment variable decides, color is enabled only when stdout is a terminal and `TERM` is not `dumb`. JSON output is never colored.
 
 | Command | What it does |
 | --- | --- |
