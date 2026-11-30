@@ -1,8 +1,12 @@
 // Glossary prose is inline Markdown: `code`, **bold**, links. Each text is parsed once by Comark and shared by every
 // entry that shows it. A text that isn't one paragraph of inline Markdown (a list, a heading, raw HTML) stays plain.
 import { createMarkdownParser, type Node } from 'comark'
+import html from 'comark/plugins/html'
+import linkify from 'comark/plugins/linkify'
 
-const parse = createMarkdownParser()
+// No Comark extensions, so `[optional]`, `{…}` and `:name` stay literal. html() only marks raw HTML for the plain-text
+// fallback below.
+const parse = createMarkdownParser({ registerDefaultPlugins: false, plugins: [html(), linkify()] })
 const parsed = new Map<string, Promise<Node[] | undefined>>()
 const inline = new Set(['code', 'strong', 'em', 'a', 'del', 'br'])
 
