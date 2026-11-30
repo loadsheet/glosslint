@@ -236,12 +236,13 @@ onMounted(() => {
 <template>
   <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
     <template v-if="pasted && glossary && !message" #actions>
-      <button type="button" class="gv-share" :disabled="!shareLink" @click="copy(shareLink)">
-        <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
+      <button type="button" class="gv-action" :disabled="!shareLink" @click="copy(shareLink)">
+        <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" class="gv-action-icon" />
         <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
       </button>
-      <button type="button" class="gv-close" aria-label="Close the glossary" title="Close" @click="clear()">
-        ×
+      <button type="button" class="gv-action" @click="clear()">
+        <UIcon name="i-lucide-rotate-ccw" class="gv-action-icon" />
+        <span>Clear</span>
       </button>
     </template>
     <template v-if="!(pasted && glossary && !message)" #source>
@@ -314,39 +315,34 @@ onMounted(() => {
 .gv-url::placeholder { color: var(--ui-text-muted); }
 .is-dragging .gv-url { border-color: var(--gl-cyan-text, var(--ui-primary)); box-shadow: var(--gl-glow-ring); }
 
-/* Beside the title of a pasted glossary: copy a link that carries it, or close it. */
-.gv-share {
-  display: flex;
-  flex: none;
+/* Beside the title of a pasted glossary: copy a link that carries it, or clear it and paste another. Quiet text
+   buttons, so the title stays the loudest thing in the row. */
+.gv-action {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
+  gap: 6px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ui-text-muted);
   font-family: inherit;
   font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
   cursor: pointer;
-  transition: color .15s ease-out;
+  transition-property: color, background-color, transform;
+  transition-duration: .15s;
+  transition-timing-function: ease-out;
 }
-.gv-share:hover { color: var(--ui-text-highlighted); }
-.gv-share:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
-.gv-share:disabled { opacity: .5; cursor: default; }
-.gv-close {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ui-text-muted);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-}
-.gv-close:hover { color: var(--ui-text-highlighted); }
-.gv-close:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
+/* A 40px tall target around the 28px button. */
+.gv-action::before { content: ""; position: absolute; inset: -6px 0; }
+.gv-action-icon { width: 14px; height: 14px; }
+.gv-action:hover:not(:disabled) { background: var(--ui-bg-elevated); color: var(--ui-text-highlighted); }
+.gv-action:active:not(:disabled) { transform: scale(.96); }
+.gv-action:focus-visible { outline: 2px solid var(--ui-border-inverted); outline-offset: 2px; }
+.gv-action:disabled { opacity: .5; cursor: default; }
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {

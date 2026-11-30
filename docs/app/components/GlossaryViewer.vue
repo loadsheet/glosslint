@@ -6,6 +6,7 @@ import type { GlossaryProblem } from '../../../src/glossary-text.ts'
 import type { Term } from '../../../src/types.ts'
 import { isBlocking, type LoadedGlossary, originOf, ruleHints, score, slugOf } from '~/glossary-viewer/model'
 import type { MessageItem, SourceMessage } from '~/glossary-viewer/source'
+import { useElementBounding } from '@vueuse/core'
 
 const props = withDefaults(defineProps<{
   /** Prefixes the ids of entries, so two viewers on one page link to their own. */
@@ -32,6 +33,12 @@ defineSlots<{
   /** Beside the title, such as a share button. */
   actions?: () => unknown
 }>()
+
+// The title row draws its bottom line only while it is stuck and the list scrolls under it: the bar then sits lower
+// than the empty marker that stays where the bar started.
+const { top: markTop } = useElementBounding(useTemplateRef('mark'))
+const { top: barTop } = useElementBounding(useTemplateRef('bar'))
+const stuck = computed(() => barTop.value - markTop.value > 0.5)
 
 const query = ref('')
 const rulesOpen = ref(false)
@@ -95,11 +102,14 @@ function clearQuery(event: KeyboardEvent) {
       </div>
     </div>
 
-    <div v-if="glossary && !message" class="gv-bar">
+    <div v-if="glossary && !message" ref="mark" aria-hidden="true" />
+    <div v-if="glossary && !message" ref="bar" class="gv-bar" :class="{ 'is-stuck': stuck }">
       <div class="gv-in">
         <div class="gv-bar-row">
           <h1 class="gv-title">{{ glossary.title || 'Glossary' }} <span class="gv-muted">{{ glossary.own.length || '' }}</span></h1>
-          <slot name="actions" />
+          <div v-if="$slots.actions" class="gv-actions">
+            <slot name="actions" />
+          </div>
           <input
             :id="`${id}-q`"
             v-model="query"
@@ -207,12 +217,17 @@ function clearQuery(event: KeyboardEvent) {
   top: var(--gv-top, 0);
   z-index: 2;
   background: var(--ui-bg);
-  border-bottom: 1px solid var(--gv-line);
+  border-bottom: 1px solid transparent;
+  transition: border-color .15s ease-out;
 }
-.gv-bar-row { display: flex; align-items: center; gap: 12px; padding: 12px 0 12px 92px; }
+.gv-bar.is-stuck { border-bottom-color: var(--gv-line); }
+/* Title, count and actions share one baseline; the search box centers in the row. */
+.gv-bar-row { display: flex; align-items: baseline; gap: 16px; padding: 12px 0 12px 92px; }
+.gv-actions { display: flex; align-items: baseline; gap: 4px; }
 .gv-q {
   flex: 0 1 220px;
   min-width: 120px;
+  align-self: center;
   margin-left: auto;
   height: 36px;
   padding: 0 12px;
