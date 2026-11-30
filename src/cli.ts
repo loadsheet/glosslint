@@ -5,6 +5,8 @@ import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { cac } from "cac";
+import { colorEnabled, createStyle } from "readerly/color";
+import { tree } from "readerly/tree";
 import { escapePath, glob, isDynamicPattern } from "tinyglobby";
 import pkg from "../package.json" with { type: "json" };
 import { checkFileText, fixFileText } from "./check-text.ts";
@@ -155,9 +157,6 @@ function isCorpus(value: unknown): value is Corpus {
     Array.isArray((value as Corpus).allow)
   );
 }
-
-const paint = (on: boolean, code: string, text: string): string =>
-  on ? `\u001B[${code}m${text}\u001B[0m` : text;
 
 const toPosix = (path: string): string => path.split(sep).join("/");
 
@@ -430,7 +429,7 @@ const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" :
 /** `glosslint test`: checks every term's good and bad examples. Exits 1 when one fails. */
 export async function runTest(options: CommandOptions, io: CliIo): Promise<number> {
   const { corpus } = await loadCorpus(io.cwd, options);
-  const color = useColor(options, io);
+  const style = createStyle(useColor(options, io));
   const tested = corpus.terms.filter(
     (term) => (term.examples?.good?.length ?? 0) + (term.examples?.bad?.length ?? 0) > 0,
   );
@@ -449,12 +448,12 @@ export async function runTest(options: CommandOptions, io: CliIo): Promise<numbe
     if (own.length === 0) {
       const good = term.examples?.good?.length ?? 0;
       const bad = term.examples?.bad?.length ?? 0;
-      lines.push(`${paint(color, "32", "✓")} ${name}${good} good, ${bad} bad`);
+      lines.push(`${style("green", "✓")} ${name}${good} good, ${bad} bad`);
       continue;
     }
     failing++;
     const details = own.flatMap(failureLines);
-    lines.push(`${paint(color, "31", "✗")} ${name}${details[0]}`);
+    lines.push(`${style("red", "✗")} ${name}${details[0]}`);
     for (const detail of details.slice(1)) lines.push(`${indent}${detail}`);
   }
   io.stdout(`${lines.join("\n")}\n\n${count(tested.length, "term")}, ${failing} failing.\n`);
@@ -650,13 +649,8 @@ function printError(error: ConfigErrorLike & { corpus?: string }, io: CliIo, col
   if (error.term && !error.why.includes(`"${error.term}"`)) branches.push(["term", error.term]);
   branches.push(["fix", error.fix]);
   if (error.corpus) branches.push(["corpus", error.corpus]);
-  const lines = branches.map(([label, text], index) => {
-    const branch = index === branches.length - 1 ? "╰▶" : "├▶";
-    return `${paint(color, "2", branch)} ${paint(color, "1", `${label}:`)} ${text}`;
-  });
-  io.stderr(
-    `${[`${paint(color, "1;31", `[${error.code}]`)} ${error.why}`, ...lines].join("\n")}\n`,
-  );
+  const style = createStyle(color);
+  io.stderr(`${tree(`${style("red", `[${error.code}]`)} ${error.why}`, branches, style)}\n`);
 }
 
 function defaultIo(): CliIo {
@@ -664,7 +658,7 @@ function defaultIo(): CliIo {
     cwd: process.cwd(),
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),
-    color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
+    color: colorEnabled({ env: process.env, isTTY: process.stdout.isTTY === true }),
   };
 }
 
@@ -775,7 +769,8 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
     }
     // Anything else, such as a file it may not read, is one line on stderr, not a stack trace.
     const message = error instanceof Error ? error.message : String(error);
-    io.stderr(`${paint(color, "1;31", `[${CLI_ERRORS.failed}]`)} ${message.split("\n")[0]}\n`);
+    const failed = createStyle(color)(["bold", "red"], `[${CLI_ERRORS.failed}]`);
+    io.stderr(`${failed} ${message.split("\n")[0]}\n`);
     return 2;
   }
 }
