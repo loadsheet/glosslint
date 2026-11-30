@@ -5,7 +5,7 @@
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
-import { computedAsync, type StorageLike, useClipboard, useDropZone, useStorage as useWebStorage } from '@vueuse/core'
+import { computedAsync, type StorageLike, unrefElement, useClipboard, useEventListener, useStorage as useWebStorage } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
@@ -20,7 +20,8 @@ const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const queried = () => text(route.query.repo) || text(route.query.url)
 
 const input = useTemplateRef<HTMLInputElement>('input')
-const fieldBox = useTemplateRef<HTMLElement>('fieldBox')
+// The whole viewer takes a dropped file, so a second file replaces an open one even while the field is hidden.
+const viewer = useTemplateRef('viewer')
 const field = ref(queried())
 const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
@@ -48,7 +49,25 @@ const kept = useWebStorage<string | null>(PASTED, null, storage, {
   onError: () => storage.removeItem(PASTED),
 })
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
-const { isOverDropZone: dragging } = useDropZone(fieldBox, { onDrop: files => files?.[0] && openFile(files[0]) })
+// Only a drag that carries files is ours; a dragged word still drops into the search box. Every browser lists 'Files'
+// in the types during the drag, while VueUse's useDropZone skips its type check in Safari.
+const dragging = shallowRef(false)
+const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
+useEventListener(viewer, 'dragover', (event: DragEvent) => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  dragging.value = true
+})
+useEventListener(viewer, 'dragleave', (event: DragEvent) => {
+  if (!unrefElement(viewer)?.contains(event.relatedTarget as Node | null)) dragging.value = false
+})
+useEventListener(viewer, 'drop', (event: DragEvent) => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  dragging.value = false
+  const file = event.dataTransfer!.files[0]
+  if (file) void openFile(file)
+})
 const pastedText = shallowRef('')
 const here = useRequestURL()
 // Built ahead of the click: Safari only lets the clipboard write happen inside the click itself. Until the link for
@@ -234,22 +253,22 @@ onMounted(() => {
 </script>
 
 <template>
-  <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
-    <template #source>
+  <GlossaryViewer id="viewer" ref="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero, 'is-dragging': dragging }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
+    <template v-if="pasted && glossary && !message" #actions>
+      <button type="button" class="gv-action" :disabled="!shareLink" @click="copy(shareLink)">
+        <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" class="gv-action-icon" />
+        <span class="gv-action-label" aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
+      </button>
+      <button type="button" class="gv-action" @click="clear()">
+        <UIcon name="i-lucide-rotate-ccw" class="gv-action-icon" />
+        <span class="gv-action-label">Clear</span>
+      </button>
+    </template>
+    <template v-if="!(pasted && glossary && !message)" #source>
       <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
       <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo, a glossary.md link, or the file itself.</p>
-      <div ref="fieldBox" class="gv-field" :class="{ 'is-dragging': dragging }">
-        <div v-if="pasted && glossary" class="gv-url gv-pasted">
-          <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
-          <span class="gv-pasted-name">Pasted glossary</span>
-          <span v-if="glossary.own.length" class="gv-pasted-meta">· {{ glossary.own.length }} terms</span>
-          <button type="button" class="gv-share" :disabled="!shareLink" @click="copy(shareLink)">
-            <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
-            <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
-          </button>
-        </div>
+      <div class="gv-field">
         <input
-          v-else
           ref="input"
           v-model="field"
           class="gv-url"
@@ -268,10 +287,7 @@ onMounted(() => {
           @keydown.esc.prevent="dismiss"
           @paste="onPaste"
         >
-        <button v-if="pasted && glossary" type="button" class="gv-end" aria-label="Close" title="Close" @click="message ? settle() : clear()">
-          ×
-        </button>
-        <span v-else-if="busy" class="gv-end gv-spin" aria-hidden="true" />
+        <span v-if="busy" class="gv-end gv-spin" aria-hidden="true" />
         <a
           v-else-if="fileLink"
           class="gv-end"
@@ -318,36 +334,39 @@ onMounted(() => {
 .gv-url::placeholder { color: var(--ui-text-muted); }
 .is-dragging .gv-url { border-color: var(--gl-cyan-text, var(--ui-primary)); box-shadow: var(--gl-glow-ring); }
 
-/* A pasted file has no link to edit: the field names it, and × closes it. */
-.gv-pasted {
-  display: flex;
+/* Beside the title of a pasted glossary: copy a link that carries it, or clear it and paste another. Quiet text
+   buttons, so the title stays the loudest thing in the row. */
+.gv-action {
+  position: relative;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  font-family: inherit;
-  white-space: nowrap;
-}
-.gv-pasted-icon { flex: none; color: var(--gl-cyan-text, var(--ui-primary)); }
-.gv-pasted-name { font-weight: 500; }
-.gv-pasted-meta { overflow: hidden; color: var(--ui-text-muted); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.gv-share {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 2px 6px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ui-text-muted);
   font-family: inherit;
   font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
   cursor: pointer;
-  transition: color .15s ease-out;
+  transition-property: color, background-color, transform;
+  transition-duration: .15s;
+  transition-timing-function: ease-out;
 }
-.gv-share:hover { color: var(--ui-text-highlighted); }
-.gv-share:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
+/* A 40px tall target around the 28px button. */
+.gv-action::before { content: ""; position: absolute; inset: -6px 0; }
+.gv-action-icon { width: 14px; height: 14px; }
+.gv-action:hover:not(:disabled) { background: var(--ui-bg-elevated); color: var(--ui-text-highlighted); }
+.gv-action:active:not(:disabled) { transform: scale(.96); }
+.gv-action:focus-visible { outline: 2px solid var(--ui-border-inverted); outline-offset: 2px; }
+.gv-action:disabled { opacity: .5; cursor: default; }
+/* On a phone the row also holds the search box, so the buttons keep only their icons; the labels stay for screen readers. */
+@container (max-width: 559px) {
+  .gv-action { padding: 4px 7px; }
+  .gv-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {
