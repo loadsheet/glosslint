@@ -5,7 +5,7 @@
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
-import { computedAsync, type StorageLike, useClipboard, useDropZone, useStorage as useWebStorage } from '@vueuse/core'
+import { computedAsync, type StorageLike, unrefElement, useClipboard, useEventListener, useStorage as useWebStorage } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
@@ -49,7 +49,25 @@ const kept = useWebStorage<string | null>(PASTED, null, storage, {
   onError: () => storage.removeItem(PASTED),
 })
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
-const { isOverDropZone: dragging } = useDropZone(viewer, { onDrop: files => files?.[0] && openFile(files[0]) })
+// Only a drag that carries files is ours; a dragged word still drops into the search box. Every browser lists 'Files'
+// in the types during the drag, while VueUse's useDropZone skips its type check in Safari.
+const dragging = shallowRef(false)
+const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
+useEventListener(viewer, 'dragover', (event: DragEvent) => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  dragging.value = true
+})
+useEventListener(viewer, 'dragleave', (event: DragEvent) => {
+  if (!unrefElement(viewer)?.contains(event.relatedTarget as Node | null)) dragging.value = false
+})
+useEventListener(viewer, 'drop', (event: DragEvent) => {
+  if (!carriesFiles(event)) return
+  event.preventDefault()
+  dragging.value = false
+  const file = event.dataTransfer!.files[0]
+  if (file) void openFile(file)
+})
 const pastedText = shallowRef('')
 const here = useRequestURL()
 // Built ahead of the click: Safari only lets the clipboard write happen inside the click itself. Until the link for
