@@ -782,6 +782,7 @@ defineExpose({ focus: () => end.value?.focus() })
 
 <template>
   <div ref="root" class="gl-live-wire">
+    <!-- doctor-disable-next-line design-system/no-inline-styles -- The cable box follows its anchor and dragged end. -->
     <div ref="box" class="gl-live-wire-box" :style="boxStyle">
       <canvas ref="wire" class="gl-wire" :data-state="state" aria-hidden="true" />
       <canvas ref="sparkCanvas" class="gl-sparks" aria-hidden="true" />

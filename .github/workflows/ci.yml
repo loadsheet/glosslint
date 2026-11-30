@@ -51,7 +51,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      # Vite Doctor fails on framework errors in the docs app, such as browser-only calls during SSR.
+      # Vite Doctor fails on any error or warning in the docs app. Exceptions are documented at the affected lines.
       - run: pnpm --filter glosslint-docs check:doctor
 
   # Vitest, on the latest Node 22, 24 and 26.

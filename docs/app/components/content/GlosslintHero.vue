@@ -144,6 +144,7 @@ function startNailFall(el: Element | null, nail: { id: number, y: number }) {
     el.animate([{ opacity: 1 }, { opacity: 0, translate: '0 12px' }], { duration: 160, easing: 'ease-in' }).onfinish = done
     return
   }
+  // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- runs from a nail's ref callback, which SSR never calls
   const distance = window.innerHeight - nail.y + 60
   const drift = (Math.random() - 0.5) * 60
   el.animate([
@@ -203,6 +204,7 @@ function hangMagnet() {
 
 const throwable = useThrowable(fallenSign, {
   position: fallenPosition,
+  // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- read only while the sign is dragged
   bounds: () => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }),
   reducedMotion: prefersReducedMotion,
   magnet: hangMagnet,
@@ -484,6 +486,7 @@ onBeforeUnmount(() => {
         </g>
       </svg>
 
+      <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
       <div ref="board" class="gl-board" :style="boardStyle">
         <GlosslintSign :lit="powered" />
         <span class="gl-grommet" />
@@ -491,6 +494,7 @@ onBeforeUnmount(() => {
 
       <!-- Where the fallen sign hangs, shown while it is held. -->
       <div v-if="fallen" :class="['gl-ghost', `is-${reach}`, { 'is-shown': throwable.dragging.value }]" aria-hidden="true">
+        <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
         <span v-for="side in sides" :key="side" class="gl-ghost-hole" :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }" />
         <span class="gl-ghost-label">{{ reach === 'ready' ? 'Let go to hang it' : 'Hang it here' }}</span>
       </div>
@@ -504,12 +508,12 @@ onBeforeUnmount(() => {
       <!-- The cable into its plug, in front of the wall, while it is plugged into the board. -->
       <svg class="gl-wall-layer" viewBox="0 0 800 480" aria-hidden="true">
         <g v-if="state === 'hung-live'" fill="none" stroke-linecap="round">
-          <path :d="cable" stroke="#1c2433" stroke-width="5" />
-          <path :d="cable" stroke="#fff" stroke-opacity="0.08" stroke-width="1" transform="translate(-1 -1)" />
+          <path :d="cable" class="gl-cable" stroke-width="5" />
+          <path :d="cable" class="gl-cable-shine" stroke-opacity="0.08" stroke-width="1" transform="translate(-1 -1)" />
         </g>
-        <rect x="779" y="418" width="6" height="8" rx="1.5" fill="#1a202c" />
-        <rect x="773.5" y="424" width="17" height="19" rx="3.5" fill="#1a202c" stroke="#05070c" stroke-opacity="0.6" class="gl-plug" />
-        <rect x="775.5" y="425.5" width="13" height="1.6" rx="0.8" fill="#fff" fill-opacity="0.1" />
+        <rect x="779" y="418" width="6" height="8" rx="1.5" class="gl-plug-body" />
+        <rect x="773.5" y="424" width="17" height="19" rx="3.5" stroke-opacity="0.6" class="gl-plug gl-plug-body" />
+        <rect x="775.5" y="425.5" width="13" height="1.6" rx="0.8" fill-opacity="0.1" class="gl-plug-shine" />
       </svg>
 
       <!-- Torn out of the board, the cable is a live stub hanging from the plug. -->
@@ -526,21 +530,22 @@ onBeforeUnmount(() => {
       <GlosslintSparkPop v-if="plugSpark" :key="plugSpark" :at="grommetAt" @done="plugSpark = 0" />
 
       <template v-for="side in sides" :key="side">
-        <button
+        <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+        <button :style="{ left: `${nails[side].x / 8}%`, top: `${nails[side].y / 4.8}%` }"
           v-if="!out[side] && !fallen"
           :ref="el => { nailButtons[side] = (el as HTMLButtonElement | null) ?? undefined }"
           type="button"
           data-motion="none"
           :class="['gl-nail', `gl-nail-${side}`]"
-          :style="{ left: `${nails[side].x / 8}%`, top: `${nails[side].y / 4.8}%` }"
           :aria-label="`Loosen the ${side} nail (${turnsToDrop - turns[side]} ${turnsToDrop - turns[side] === 1 ? 'turn' : 'turns'} left)`"
           @click="loosen(side)"
         >
           <svg viewBox="-18 -18 36 36" aria-hidden="true">
-            <circle cx="0.8" cy="2.2" r="10" fill="#000" :opacity="0.5 + turns[side] * 0.05" :transform="`translate(${turns[side] * 0.25} ${turns[side] * 0.4})`" />
+            <circle cx="0.8" cy="2.2" r="10" class="gl-nail-shadow" :opacity="0.5 + turns[side] * 0.05" :transform="`translate(${turns[side] * 0.25} ${turns[side] * 0.4})`" />
             <circle r="9.5" class="gl-nail-metal" />
             <path d="M -6.6 -4.2 A 7.8 7.8 0 0 1 2.2 -7.5" class="gl-nail-shine" />
-            <circle r="9.5" fill="none" stroke="#05070c" stroke-opacity="0.9" />
+            <circle r="9.5" class="gl-nail-rim" />
+            <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
             <path d="M -6 0 L 6 0" class="gl-nail-slot" :style="{ rotate: `${nails[side].slot - turns[side] * degreesPerTurn}deg` }" />
           </svg>
         </button>
@@ -553,11 +558,11 @@ onBeforeUnmount(() => {
 
     <!-- The fallen sign lies on the bottom edge of the window, over the page, to pick up and throw or hang back up. -->
     <Teleport to="body">
-      <div
+      <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+      <div :style="{ width: `${fallenWidth}px` }"
         v-if="fallen"
         ref="fallenSign"
         :class="['gl-fallen', { 'is-landing': landing }]"
-        :style="{ width: `${fallenWidth}px` }"
         role="button"
         tabindex="0"
         aria-label="The fallen sign. Drag it back onto the wall, or press Enter to hang it back up. The left and right arrow keys move it."
@@ -566,28 +571,29 @@ onBeforeUnmount(() => {
         <div ref="fallenBody" class="gl-fallen-body">
           <GlosslintSign :lit="powered" :was-lit="fellLit" />
           <span class="gl-grommet" />
-          <span
+          <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+          <span :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }"
             v-for="side in sides"
             :key="side"
             class="gl-hole-mark"
-            :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }"
           />
         </div>
       </div>
     </Teleport>
 
-    <div
+    <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+    <div :style="{ left: `${nail.x - nail.size / 2}px`, top: `${nail.y - nail.size / 2}px`, width: `${nail.size}px` }"
       v-for="nail in falling"
       :key="nail.id"
       :ref="el => startNailFall(el as Element | null, nail)"
       class="gl-falling-nail"
-      :style="{ left: `${nail.x - nail.size / 2}px`, top: `${nail.y - nail.size / 2}px`, width: `${nail.size}px` }"
       aria-hidden="true"
     >
       <svg viewBox="-18 -18 36 36">
         <circle r="9.5" class="gl-nail-metal" />
         <path d="M -6.6 -4.2 A 7.8 7.8 0 0 1 2.2 -7.5" class="gl-nail-shine" />
-        <circle r="9.5" fill="none" stroke="#05070c" stroke-opacity="0.9" />
+        <circle r="9.5" class="gl-nail-rim" />
+        <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
         <path d="M -6 0 L 6 0" class="gl-nail-slot" :style="{ rotate: `${nail.slot}deg` }" />
       </svg>
     </div>
@@ -635,6 +641,26 @@ onBeforeUnmount(() => {
     order: 0;
     margin-inline: 4% 6%;
   }
+}
+
+/* The hardware's colors: steel nails, the cable and its plug, and the shadows they cast. They stay the same in both
+   modes, like the board. The fallen sign is teleported out of the hero, so it takes them too. */
+.glosslint-hero,
+.gl-fallen {
+  --gl-ink: #05070c;
+  --gl-shine: #fff;
+  --gl-steel: #6b778c;
+  --gl-steel-hover: #8592a8;
+  --gl-steel-edge: rgb(255 255 255 / 22%);
+  --gl-nail-shadow: #000;
+  --gl-cable: #1c2433;
+  --gl-plug: #1a202c;
+  --gl-board-shadow: rgb(0 0 0 / 30%);
+  --gl-board-shadow-wide: rgb(0 0 0 / 55%);
+  --gl-spill-cyan: rgb(34 232 255 / 55%);
+  --gl-spill-mint: rgb(46 245 163 / 45%);
+  --gl-spill-coral: rgb(255 71 112 / 16%);
+  --gl-fallen-shadow: rgb(0 0 0 / 35%);
 }
 
 /* ---- The wall: an 800 × 480 box. The board covers its top left; the outlet sits below its right corner. ---- */
@@ -704,6 +730,26 @@ onBeforeUnmount(() => {
   fill: var(--gl-outlet-slot);
 }
 
+.gl-cable {
+  stroke: var(--gl-cable);
+}
+
+.gl-cable-shine {
+  stroke: var(--gl-shine);
+}
+
+.gl-plug-body {
+  fill: var(--gl-plug);
+}
+
+.gl-plug {
+  stroke: var(--gl-ink);
+}
+
+.gl-plug-shine {
+  fill: var(--gl-shine);
+}
+
 /* The board: a soft shadow on the wall, and the tubes' light on the wall around it. It never takes a click. */
 .gl-board {
   position: absolute;
@@ -711,7 +757,7 @@ onBeforeUnmount(() => {
   left: 0;
   width: 95%;
   border-radius: 2.1% / 4%;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 18px 40px -16px rgb(0 0 0 / 55%);
+  box-shadow: 0 1px 2px var(--gl-board-shadow), 0 18px 40px -16px var(--gl-board-shadow-wide);
   pointer-events: none;
 }
 
@@ -721,9 +767,9 @@ onBeforeUnmount(() => {
   z-index: -1;
   border-radius: 50%;
   background:
-    radial-gradient(closest-side at 32% 40%, rgb(34 232 255 / 55%), transparent),
-    radial-gradient(closest-side at 70% 40%, rgb(46 245 163 / 45%), transparent),
-    radial-gradient(closest-side at 32% 88%, rgb(255 71 112 / 16%), transparent);
+    radial-gradient(closest-side at 32% 40%, var(--gl-spill-cyan), transparent),
+    radial-gradient(closest-side at 70% 40%, var(--gl-spill-mint), transparent),
+    radial-gradient(closest-side at 32% 88%, var(--gl-spill-coral), transparent);
   filter: blur(48px);
   opacity: var(--gl-hero-spill, 0.5);
   content: "";
@@ -777,7 +823,7 @@ onBeforeUnmount(() => {
 }
 
 .gl-nail-slot {
-  stroke: #05070c;
+  stroke: var(--gl-ink);
   stroke-width: 2.2;
   stroke-linecap: round;
   transition: rotate 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -785,13 +831,23 @@ onBeforeUnmount(() => {
 
 /* Bright steel with a shine at the top left, so the nails read as something to turn. */
 .gl-nail-metal {
-  fill: #6b778c;
-  filter: drop-shadow(-1px -1px 0 rgb(255 255 255 / 22%));
+  fill: var(--gl-steel);
+  filter: drop-shadow(-1px -1px 0 var(--gl-steel-edge));
+}
+
+.gl-nail-rim {
+  fill: none;
+  stroke: var(--gl-ink);
+  stroke-opacity: 0.9;
+}
+
+.gl-nail-shadow {
+  fill: var(--gl-nail-shadow);
 }
 
 .gl-nail-shine {
   fill: none;
-  stroke: #fff;
+  stroke: var(--gl-shine);
   stroke-opacity: 0.5;
   stroke-width: 1.3;
   stroke-linecap: round;
@@ -799,7 +855,7 @@ onBeforeUnmount(() => {
 
 @media (hover: hover) {
   .gl-nail:hover .gl-nail-metal {
-    fill: #8592a8;
+    fill: var(--gl-steel-hover);
   }
 }
 
@@ -871,7 +927,7 @@ onBeforeUnmount(() => {
 }
 
 .gl-fallen-body > :deep(svg) {
-  filter: drop-shadow(0 -2px 10px rgb(0 0 0 / 35%));
+  filter: drop-shadow(0 -2px 10px var(--gl-fallen-shadow));
 }
 
 /* Where the cable leaves the board, and the nail holes, in its 760 × 400 units: points to measure from. */
