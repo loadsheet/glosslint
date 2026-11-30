@@ -3,8 +3,9 @@
 // goes into the address as `?repo=owner/repo` or `?repo=owner/repo/folder`, any other link as `?url=`, so the address
 // opens the same glossary. With neither, the page waits for a link and offers the basic example. A pasted or dropped
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
-// browser and a reload keeps it.
+// browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
+import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
 const DEMO = 'words-with-agents/glosslint/examples/basic'
@@ -25,6 +26,8 @@ const message = ref<SourceMessage>()
 const busy = ref(false)
 const pasted = ref(false)
 const dragging = ref(false)
+const copied = ref(false)
+let pastedText = ''
 let runs = 0
 let loadedQuery: { repo?: string, url?: string } = {}
 
@@ -120,6 +123,7 @@ function openText(text: string) {
   busy.value = false
   if (!accept(text, undefined, 'text')) return
   pasted.value = true
+  pastedText = text
   remember(text)
   field.value = loaded.value = ''
   loadedQuery = {}
@@ -143,6 +147,22 @@ async function onDrop(event: DragEvent) {
   busy.value = false
   const text = await file.text()
   if (current === runs) openText(text)
+}
+
+async function share() {
+  await navigator.clipboard.writeText(`${location.origin}${location.pathname}#g=${await pack(pastedText)}`)
+  copied.value = true
+  setTimeout(() => copied.value = false, 2000)
+}
+
+// Opens a shared link once, then drops the fragment, so × and a reload behave as after a paste.
+async function openShared(packed: string) {
+  const current = ++runs
+  const text = await unpack(packed).catch(() => '')
+  if (current !== runs) return
+  void router.replace({ query: route.query, hash: '' })
+  if (text) openText(text)
+  else message.value = { title: 'This link is cut short', detail: 'Part of the glossary is missing from the link.' }
 }
 
 // Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
@@ -189,9 +209,11 @@ function focusHero() {
 }
 
 onMounted(() => {
+  const packed = !queried() && location.hash.match(/^#g=([\w-]+)$/)?.[1]
   const kept = !queried() && recall()
-  if (kept) openText(kept)
+  if (kept && !packed) openText(kept)
   watch(queried, follow, { immediate: true })
+  if (packed) void openShared(packed)
   watch(hero, now => now && nextTick(focusHero))
   focusHero()
 })
@@ -207,6 +229,10 @@ onMounted(() => {
           <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
           <span class="gv-pasted-name">Pasted glossary</span>
           <span v-if="glossary.own.length" class="gv-pasted-meta">· {{ glossary.own.length }} terms</span>
+          <button type="button" class="gv-share" @click="share">
+            <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
+            <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
+          </button>
         </div>
         <input
           v-else
@@ -290,6 +316,24 @@ onMounted(() => {
 .gv-pasted-icon { flex: none; color: var(--gl-cyan-text, var(--ui-primary)); }
 .gv-pasted-name { font-weight: 500; }
 .gv-pasted-meta { overflow: hidden; color: var(--ui-text-muted); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.gv-share {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color .15s ease-out;
+}
+.gv-share:hover { color: var(--ui-text-highlighted); }
+.gv-share:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {
