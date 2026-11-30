@@ -5,6 +5,7 @@
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
+// doctor-disable-next-line vueuse/no-nuxt-auto-import-collision -- aliased to useWebStorage, so it can't shadow an auto-import
 import { computedAsync, type StorageLike, useClipboard, useDropZone, useStorage as useWebStorage } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'

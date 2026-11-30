@@ -11,26 +11,22 @@ const style = computed(() => ({ left: `calc(${props.at[0] / 8}% - ${size / 2}px)
 
 const field = new SparkField()
 let frame = 0
-let last = 0
-
-function tick(now: number) {
-  const dt = Math.min(1 / 30, (now - last) / 1000)
-  last = now
-  field.step(dt)
-  const el = canvas.value
-  if (!el) return
-  const dpr = Math.min(2, window.devicePixelRatio || 1)
-  const ctx = el.getContext('2d')!
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.clearRect(0, 0, size, size)
-  if (!field.active) return emit('done')
-  field.draw(ctx, document.documentElement.classList.contains('dark'))
-  frame = requestAnimationFrame(tick)
-}
 
 onMounted(() => {
   const el = canvas.value!
   const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const ctx = el.getContext('2d')!
+  let last = 0
+  const tick = (now: number) => {
+    const dt = Math.min(1 / 30, (now - last) / 1000)
+    last = now
+    field.step(dt)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, size, size)
+    if (!field.active) return emit('done')
+    field.draw(ctx, document.documentElement.classList.contains('dark'))
+    frame = requestAnimationFrame(tick)
+  }
   el.width = el.height = Math.round(size * dpr)
   field.clipTo(el)
   // Up out of the socket on the board's right edge.

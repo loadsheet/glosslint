@@ -99,6 +99,13 @@ export async function readGitHubFile(file: GitHubFile): Promise<Resolved> {
   return { text: await response.text(), source: gitHubSource(file) }
 }
 
+// The file paths in a GitHub git tree response. Entries without a string path are left out.
+function treePaths(body: unknown): string[] {
+  if (typeof body !== 'object' || body === null || !('tree' in body) || !Array.isArray(body.tree)) return []
+  return body.tree.flatMap((entry: unknown) =>
+    typeof entry === 'object' && entry !== null && 'path' in entry && typeof entry.path === 'string' ? [entry.path] : [])
+}
+
 async function readGitHubFolder({ owner, repo, ref, dir }: GitHubFolder): Promise<Resolved> {
   const path = `${dir ? `${dir}/` : ''}${GLOSSARY}`
   const response = await fetch(`${RAW}/${owner}/${repo}/${ref}/${path}`)
@@ -108,8 +115,7 @@ async function readGitHubFolder({ owner, repo, ref, dir }: GitHubFolder): Promis
   if (tree.status === 403 || tree.status === 429)
     return { message: { title: 'GitHub’s hourly limit is used up', detail: 'Paste the file’s link instead of the repo.' } }
   if (!tree.ok) return notFound(owner, repo)
-  const { tree: entries } = await tree.json() as { tree: { path: string }[] }
-  const all = entries.map(entry => entry.path).filter(found => found.endsWith(GLOSSARY) && (!dir || found.startsWith(`${dir}/`)))
+  const all = treePaths(await tree.json()).filter(found => found.endsWith(GLOSSARY) && (!dir || found.startsWith(`${dir}/`)))
   const kept = all.filter(found => !SKIP.test(found))
   const paths = (kept.length ? kept : all).sort()
   if (!paths.length) return { message: { title: `No ${GLOSSARY} in ${owner}/${repo}`, detail: 'Paste the file’s link if it has another name.' } }

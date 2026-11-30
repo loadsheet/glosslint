@@ -372,8 +372,9 @@ function severityOf(line: OutputLine) {
   width: min(480px, calc(100vw - 16px));
   border: 1px solid var(--ui-border-accented);
   border-radius: 4px;
+  --pg-card-shadow: rgb(0 0 0 / 0.18);
   background: var(--ui-bg-elevated);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  box-shadow: 0 4px 16px var(--pg-card-shadow);
   font: 12.5px/1.5 var(--font-mono, ui-monospace, monospace);
   color: var(--ui-text);
 }
