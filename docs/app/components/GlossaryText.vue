@@ -19,8 +19,16 @@ const nodes = computed(() => parsed.value?.text === props.text ? parsed.value.no
 function safeAttrs([tag, attrs]: Exclude<Node, string>) {
   if (tag === 'code') return { class: 'gl-code' }
   if (tag !== 'a' || typeof attrs.href !== 'string') return null
-  const protocol = URL.parse(attrs.href, 'https://glossary.invalid/')?.protocol
-  return protocol === 'https:' || protocol === 'http:' ? { href: attrs.href, rel: 'noopener noreferrer' } : null
+  return /^https?:$/.test(protocolOf(attrs.href)) ? { href: attrs.href, rel: 'noopener noreferrer' } : null
+}
+// URL.parse would read better, but Safari before 18 lacks it.
+function protocolOf(href: string) {
+  try {
+    return new URL(href, 'https://glossary.invalid/').protocol
+  }
+  catch {
+    return ''
+  }
 }
 const render = (node: Node): VNodeChild =>
   typeof node === 'string' ? node : h(node[0]!, safeAttrs(node), node.slice(2).map(child => render(child as Node)))
