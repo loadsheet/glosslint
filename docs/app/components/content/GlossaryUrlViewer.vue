@@ -5,7 +5,7 @@
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
-import { computedAsync, useClipboard, useDropZone, useSessionStorage } from '@vueuse/core'
+import { computedAsync, type StorageLike, useClipboard, useDropZone, useStorage as useWebStorage } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
@@ -27,19 +27,37 @@ const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 const pasted = ref(false)
+// The server, or a browser that blocks site data, keeps nothing: the glossary still opens and shares, and a reload
+// starts empty.
+const nowhere: StorageLike = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+function tabStorage(): StorageLike {
+  try {
+    return import.meta.client ? window.sessionStorage : nowhere
+  }
+  catch {
+    return nowhere
+  }
+}
+const storage = tabStorage()
 // A write that fails, as when sessionStorage is full, drops the old text, so a reload starts empty instead of showing
 // the wrong glossary.
-const kept = useSessionStorage<string | null>(PASTED, null, {
+const kept = useWebStorage<string | null>(PASTED, null, storage, {
   initOnMounted: true,
   writeDefaults: false,
   flush: 'sync',
-  onError: () => sessionStorage.removeItem(PASTED),
+  onError: () => storage.removeItem(PASTED),
 })
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
 const { isOverDropZone: dragging } = useDropZone(fieldBox, { onDrop: files => files?.[0] && openFile(files[0]) })
 const pastedText = shallowRef('')
-// Built ahead of the click: Safari only lets the clipboard write happen inside the click itself.
-const shareLink = computedAsync(async () => pastedText.value && `${location.origin}${location.pathname}#g=${await pack(pastedText.value)}`, '')
+const here = useRequestURL()
+// Built ahead of the click: Safari only lets the clipboard write happen inside the click itself. Until the link for
+// the glossary on screen is ready, there is none, so the button never copies the previous one.
+const shareable = computedAsync(async () => {
+  const text = pastedText.value
+  return { text, link: text && `${here.origin}${here.pathname}#g=${await pack(text)}` }
+}, { text: '', link: '' })
+const shareLink = computed(() => shareable.value.text === pastedText.value ? shareable.value.link : '')
 let runs = 0
 let loadedQuery: { repo?: string, url?: string } = {}
 
