@@ -486,6 +486,7 @@ onBeforeUnmount(() => {
         </g>
       </svg>
 
+      <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
       <div ref="board" class="gl-board" :style="boardStyle">
         <GlosslintSign :lit="powered" />
         <span class="gl-grommet" />
@@ -493,6 +494,7 @@ onBeforeUnmount(() => {
 
       <!-- Where the fallen sign hangs, shown while it is held. -->
       <div v-if="fallen" :class="['gl-ghost', `is-${reach}`, { 'is-shown': throwable.dragging.value }]" aria-hidden="true">
+        <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
         <span v-for="side in sides" :key="side" class="gl-ghost-hole" :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }" />
         <span class="gl-ghost-label">{{ reach === 'ready' ? 'Let go to hang it' : 'Hang it here' }}</span>
       </div>
@@ -528,13 +530,13 @@ onBeforeUnmount(() => {
       <GlosslintSparkPop v-if="plugSpark" :key="plugSpark" :at="grommetAt" @done="plugSpark = 0" />
 
       <template v-for="side in sides" :key="side">
-        <button
+        <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+        <button :style="{ left: `${nails[side].x / 8}%`, top: `${nails[side].y / 4.8}%` }"
           v-if="!out[side] && !fallen"
           :ref="el => { nailButtons[side] = (el as HTMLButtonElement | null) ?? undefined }"
           type="button"
           data-motion="none"
           :class="['gl-nail', `gl-nail-${side}`]"
-          :style="{ left: `${nails[side].x / 8}%`, top: `${nails[side].y / 4.8}%` }"
           :aria-label="`Loosen the ${side} nail (${turnsToDrop - turns[side]} ${turnsToDrop - turns[side] === 1 ? 'turn' : 'turns'} left)`"
           @click="loosen(side)"
         >
@@ -543,6 +545,7 @@ onBeforeUnmount(() => {
             <circle r="9.5" class="gl-nail-metal" />
             <path d="M -6.6 -4.2 A 7.8 7.8 0 0 1 2.2 -7.5" class="gl-nail-shine" />
             <circle r="9.5" class="gl-nail-rim" />
+            <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
             <path d="M -6 0 L 6 0" class="gl-nail-slot" :style="{ rotate: `${nails[side].slot - turns[side] * degreesPerTurn}deg` }" />
           </svg>
         </button>
@@ -555,11 +558,11 @@ onBeforeUnmount(() => {
 
     <!-- The fallen sign lies on the bottom edge of the window, over the page, to pick up and throw or hang back up. -->
     <Teleport to="body">
-      <div
+      <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+      <div :style="{ width: `${fallenWidth}px` }"
         v-if="fallen"
         ref="fallenSign"
         :class="['gl-fallen', { 'is-landing': landing }]"
-        :style="{ width: `${fallenWidth}px` }"
         role="button"
         tabindex="0"
         aria-label="The fallen sign. Drag it back onto the wall, or press Enter to hang it back up. The left and right arrow keys move it."
@@ -568,28 +571,29 @@ onBeforeUnmount(() => {
         <div ref="fallenBody" class="gl-fallen-body">
           <GlosslintSign :lit="powered" :was-lit="fellLit" />
           <span class="gl-grommet" />
-          <span
+          <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+          <span :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }"
             v-for="side in sides"
             :key="side"
             class="gl-hole-mark"
-            :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }"
           />
         </div>
       </div>
     </Teleport>
 
-    <div
+    <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
+    <div :style="{ left: `${nail.x - nail.size / 2}px`, top: `${nail.y - nail.size / 2}px`, width: `${nail.size}px` }"
       v-for="nail in falling"
       :key="nail.id"
       :ref="el => startNailFall(el as Element | null, nail)"
       class="gl-falling-nail"
-      :style="{ left: `${nail.x - nail.size / 2}px`, top: `${nail.y - nail.size / 2}px`, width: `${nail.size}px` }"
       aria-hidden="true"
     >
       <svg viewBox="-18 -18 36 36">
         <circle r="9.5" class="gl-nail-metal" />
         <path d="M -6.6 -4.2 A 7.8 7.8 0 0 1 2.2 -7.5" class="gl-nail-shine" />
         <circle r="9.5" class="gl-nail-rim" />
+        <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
         <path d="M -6 0 L 6 0" class="gl-nail-slot" :style="{ rotate: `${nail.slot}deg` }" />
       </svg>
     </div>

@@ -208,11 +208,11 @@ function severityOf(line: OutputLine) {
       <section v-for="output in outputs" :key="output.command" class="pg-command">
         <p class="pg-line"><span class="pg-prompt">$</span> {{ output.command }}</p>
         <template v-for="(line, index) in output.lines" :key="index">
-          <p
+          <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed terminal indentation. -->
+          <p :style="indent(line)"
             v-if="line.finding"
             class="pg-line pg-finding"
             :class="[`is-${severityOf(line)}`, card?.finding.id === line.finding && 'is-open']"
-            :style="indent(line)"
             tabindex="0"
             role="button"
             :aria-label="`${line.text}. Show the fix.`"
@@ -229,6 +229,7 @@ function severityOf(line: OutputLine) {
             :title="part.style === 'path' ? 'Ctrl+click to open' : undefined"
             @click="part.style === 'path' && openPath(part.text, $event)"
           >{{ part.text }}</span></p>
+          <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed terminal indentation. -->
           <p v-else class="pg-line" :style="indent(line)"><span
             v-for="(part, at) in parts(line)"
             :key="at"
@@ -242,14 +243,14 @@ function severityOf(line: OutputLine) {
     </div>
 
     <Teleport to="body">
-      <div
+      <!-- doctor-disable-next-line design-system/no-inline-styles -- The fix card follows the hovered line. -->
+      <div :style="{ top: `${card.top}px`, left: `${card.left}px` }"
         v-if="card"
         ref="cardElement"
         class="pg-card"
         :class="`is-${card.finding.severity}`"
         role="dialog"
         :aria-label="`${card.finding.code}: quick fixes`"
-        :style="{ top: `${card.top}px`, left: `${card.left}px` }"
         @mouseenter="keep"
         @mouseleave="hide()"
       >

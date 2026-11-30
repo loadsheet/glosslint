@@ -1,4 +1,6 @@
+import { tree } from "readerly/tree";
 import type { GlossaryProblem } from "./glossary-text.ts";
+import { createStyle } from "./style.ts";
 import { capitalise } from "./words.ts";
 import type { CliFinding, CliReport, Finding, FindingCode, Term, TermSummary } from "./types.ts";
 
@@ -12,9 +14,6 @@ export interface FormatOptions {
 
 const CODES: readonly FindingCode[] = ["GLOSSLINT_TERM", "GLOSSLINT_AVOID", "GLOSSLINT_CASE"];
 const FIX_VERBS = { autofix: "Change to", suggestion: "Use", rename: "Rename to" } as const;
-
-const paint = (on: boolean, code: string, text: string): string =>
-  on ? `\u001B[${code}m${text}\u001B[0m` : text;
 
 function isCliFinding(finding: Finding | CliFinding): finding is CliFinding {
   return "file" in finding;
@@ -32,11 +31,11 @@ function termLine(term: Term | TermSummary): string {
 
 /** One finding in the nostics tree format: the headline, then why, fix, term and see. */
 export function formatFinding(finding: Finding | CliFinding, options: FormatOptions = {}): string {
-  const color = options.color ?? false;
+  const style = createStyle(options.color ?? false);
   const where = isCliFinding(finding)
     ? `${finding.file}:${finding.line}:${finding.column}`
     : `offset ${finding.start}`;
-  const headline = `${paint(color, "1;31", `[${finding.code}]`)} "${finding.text}" ${isCliFinding(finding) ? "in" : "at"} ${paint(color, "36", where)}`;
+  const headline = `${style("red", `[${finding.code}]`)} "${finding.text}" ${isCliFinding(finding) ? "in" : "at"} ${style("cyan", where)}`;
   const lines: Array<[string, string]> = [];
   if (finding.why) lines.push(["why", capitalise(finding.why.trim().replace(/\s+/g, " "))]);
   if (finding.fix) {
@@ -45,11 +44,7 @@ export function formatFinding(finding: Finding | CliFinding, options: FormatOpti
   }
   lines.push(["term", termLine(finding.term)]);
   if (finding.see) lines.push(["see", finding.see]);
-  const branches = lines.map(([label, text], index) => {
-    const branch = index === lines.length - 1 ? "╰▶" : "├▶";
-    return `${paint(color, "2", branch)} ${paint(color, "1", `${label}:`)} ${text}`;
-  });
-  return [headline, ...branches].join("\n");
+  return tree(headline, lines, style);
 }
 
 function plural(count: number, word: string): string {
@@ -119,18 +114,12 @@ export interface DoctorResult {
 }
 
 function formatProblem(problem: GlossaryProblem, file: string, color: boolean): string {
+  const style = createStyle(color);
   const lines: Array<[string, string]> = [["fix", problem.fix]];
   if (problem.term && !problem.why.includes(`"${problem.term}"`))
     lines.unshift(["term", problem.term]);
-  const branches = lines.map(([label, text], index) => {
-    const branch = index === lines.length - 1 ? "╰▶" : "├▶";
-    return `${paint(color, "2", branch)} ${paint(color, "1", `${label}:`)} ${text}`;
-  });
-  const where = paint(color, "36", `${file}:${problem.line}`);
-  return [
-    `${paint(color, "1;31", `[${problem.code}]`)} ${where}: ${problem.why}`,
-    ...branches,
-  ].join("\n");
+  const where = style("cyan", `${file}:${problem.line}`);
+  return tree(`${style("red", `[${problem.code}]`)} ${where}: ${problem.why}`, lines, style);
 }
 
 /** The text `glosslint doctor` prints: each problem as a tree, then a summary line. */

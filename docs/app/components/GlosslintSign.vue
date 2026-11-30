@@ -85,31 +85,47 @@ const label = 'A neon sign reading glosslint. Under it, e-bike rack is a dark tu
   <svg viewBox="0 0 760 400" width="760" height="400" role="img" :aria-label="label" :class="['gl-sign', { 'is-lit': props.lit, 'is-dying': dying, 'is-relit': relit }]">
     <defs>
       <linearGradient :id="id('board')" x1="0" y1="0" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0" stop-color="#101624" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0.55" stop-color="#0a0e18" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="1" stop-color="#06080f" />
       </linearGradient>
       <linearGradient :id="id('edge')" x1="0" y1="0" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0" stop-color="#fff" stop-opacity="0.16" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0.3" stop-color="#fff" stop-opacity="0.04" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="1" stop-color="#fff" stop-opacity="0.02" />
       </linearGradient>
       <radialGradient :id="id('pool-cyan')" cx="250" cy="140" r="260" gradientUnits="userSpaceOnUse">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0" stop-color="#22e8ff" stop-opacity="0.2" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0.5" stop-color="#0ea5e9" stop-opacity="0.07" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="1" stop-color="#0ea5e9" stop-opacity="0" />
       </radialGradient>
       <radialGradient :id="id('pool-mint')" cx="540" cy="150" r="240" gradientUnits="userSpaceOnUse">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0" stop-color="#2ef5a3" stop-opacity="0.17" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0.5" stop-color="#10b981" stop-opacity="0.06" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="1" stop-color="#10b981" stop-opacity="0" />
       </radialGradient>
       <radialGradient :id="id('pool-line')" cx="420" cy="322" r="250" gradientUnits="userSpaceOnUse">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0" stop-color="#38f9b8" stop-opacity="0.07" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="1" stop-color="#22e8ff" stop-opacity="0" />
       </radialGradient>
       <linearGradient :id="id('arrow')" x1="368" y1="0" x2="404" y2="0" gradientUnits="userSpaceOnUse">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="0" stop-color="#2ee6ff" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <stop offset="1" stop-color="#3af5a8" />
       </linearGradient>
       <clipPath :id="id('face')">
@@ -154,22 +170,29 @@ const label = 'A neon sign reading glosslint. Under it, e-bike rack is a dark tu
       </g>
     </g>
     <rect x="0.5" y="0.5" width="759" height="399" rx="15.5" fill="none" :stroke="url('edge')" />
+    <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
     <rect x="14" y="14" width="732" height="372" rx="9" fill="none" stroke="#000" stroke-opacity="0.45" stroke-width="1.5" />
+    <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
     <rect x="15.5" y="15.5" width="729" height="369" rx="8" fill="none" stroke="#fff" stroke-opacity="0.035" />
 
     <!-- The nail holes, which show once a nail is out. -->
     <g v-for="[x, y] in nailHoles" :key="`${x}-${y}`" :transform="`translate(${x} ${y})`">
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <circle r="2.6" fill="#020306" />
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <circle r="3.4" fill="none" stroke="#fff" stroke-opacity="0.06" />
     </g>
 
     <!-- The cable leaves the board on its right edge through a rubber grommet. -->
+    <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
     <rect x="752" y="277" width="13" height="14" rx="3" fill="#161c27" stroke="#05070c" stroke-opacity="0.8" />
+    <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
     <rect x="754" y="279" width="9" height="2" rx="1" fill="#fff" fill-opacity="0.07" />
 
     <!-- The wordmark. -->
     <g transform="translate(98 104)" fill="none" stroke-linecap="round" stroke-linejoin="round">
       <!-- Shadows of the tubes on the board. -->
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <g transform="translate(0 8)" :filter="url('shadow')" opacity="0.85" stroke="#010205" stroke-width="13">
         <template v-for="(letter, i) in letters" :key="i">
           <path v-for="d in letter.paths" :key="d" :d="d" />
@@ -178,14 +201,19 @@ const label = 'A neon sign reading glosslint. Under it, e-bike rack is a dark tu
 
       <!-- Clear acrylic posts: a faint rim and a contact shadow, mostly hidden under the glass. -->
       <g v-for="[x, y] in standoffs" :key="`${x}-${y}`" :transform="`translate(${x} ${y})`">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <ellipse cx="1" cy="3" rx="8" ry="7" fill="#000" opacity="0.35" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <circle r="8" fill="#9fb4d0" fill-opacity="0.05" stroke="#c8d6ea" stroke-opacity="0.16" stroke-width="0.8" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <path d="M -5.6 -5.6 A 8 8 0 0 1 3 -7.4" stroke="#fff" stroke-opacity="0.22" stroke-width="0.9" />
       </g>
 
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <g stroke="#121926" stroke-width="8">
         <path v-for="d in blockouts" :key="d" :d="d" />
       </g>
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <g stroke="#2a3447" stroke-width="1.2" transform="translate(-1 -2)">
         <path v-for="d in blockouts" :key="d" :d="d" />
       </g>
@@ -197,8 +225,11 @@ const label = 'A neon sign reading glosslint. Under it, e-bike rack is a dark tu
 
       <!-- Tube ends: painted glass a shade off the board, and the dark hole where the tube turns back. -->
       <g v-for="end in tubeEnds" :key="end.d">
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <path :d="end.d" stroke="#121a28" stroke-width="12" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <path :d="end.d" stroke="#8fa3c0" stroke-opacity="0.14" stroke-width="1" transform="translate(-2.4 -1.6)" />
+        <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
         <circle :cx="end.hole[0]" :cy="end.hole[1]" r="3.2" fill="#03050a" opacity="0.55" />
       </g>
 
@@ -220,22 +251,32 @@ const label = 'A neon sign reading glosslint. Under it, e-bike rack is a dark tu
 
     <!-- The second line, in smaller tubes: the wrong words are a dead coral tube with a lit strike, the right ones glow. -->
     <g class="gl-sign-wrong">
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <text x="236" y="334" text-anchor="middle" class="gl-sign-mono" fill="#4a2633" stroke="#86465a" stroke-opacity="0.55" stroke-width="0.8">e-bike rack</text>
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <text x="236" y="334" text-anchor="middle" class="gl-sign-mono gl-sign-sputter" fill="#ff4770" :filter="url('soft')" opacity="0">e-bike rack</text>
     </g>
     <g class="gl-sign-lit" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <path d="M 156 330 L 316 314" stroke="#ff3562" stroke-width="4.4" :filter="url('soft')" opacity="0.8" />
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <path d="M 156 330 L 316 314" stroke="#ffd0db" stroke-width="1.6" />
       <path d="M 368 322 L 402 322 M 392 313 L 403 322 L 392 331" :stroke="url('arrow')" stroke-width="4.2" :filter="url('soft')" opacity="0.8" />
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <path d="M 368 322 L 402 322 M 392 313 L 403 322 L 392 331" stroke="#eafffb" stroke-width="1.6" />
     </g>
     <g class="gl-sign-unlit" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <path d="M 156 330 L 316 314" stroke="#3a2029" stroke-width="3.6" />
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <path d="M 368 322 L 402 322 M 392 313 L 403 322 L 392 331" stroke="#0c3240" stroke-width="3.6" />
     </g>
+    <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
     <text x="518" y="334" text-anchor="middle" class="gl-sign-mono" fill="#0b3a2a">eBike dock</text>
     <g class="gl-sign-lit">
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <text x="518" y="334" text-anchor="middle" class="gl-sign-mono" fill="#20f0a0" :filter="url('soft')" opacity="0.85">eBike dock</text>
+      <!-- doctor-disable-next-line design-system/no-raw-colors -- Fixed palette for the neon sign artwork in both themes. -->
       <text x="518" y="334" text-anchor="middle" class="gl-sign-mono" fill="#effff8">eBike dock</text>
     </g>
 

@@ -39,6 +39,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
 </script>
 
 <template>
+  <!-- doctor-disable-next-line design-system/no-inline-styles -- The spark follows the socket coordinates. -->
   <canvas ref="canvas" class="gl-spark-pop" :style="style" aria-hidden="true" />
 </template>
 
