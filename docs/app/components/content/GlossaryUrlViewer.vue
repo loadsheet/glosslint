@@ -5,7 +5,7 @@
 import { type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
-const DEMO = 'loadsheet/glosslint/examples/basic'
+const DEMO = 'words-with-agents/glosslint/examples/basic'
 const TITLE = 'GLOSSLINT_G001'
 
 const route = useRoute()

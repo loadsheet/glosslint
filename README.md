@@ -4,7 +4,7 @@
 
 [![npm version](https://comark-ui.onmax.me/badge.svg?source=npm-version&package=glosslint&label=glosslint&icon=npm)](https://www.npmjs.com/package/glosslint)
 [![npm downloads](https://comark-ui.onmax.me/badge.svg?source=npm-downloads&package=glosslint&period=month&icon=npm)](https://www.npmjs.com/package/glosslint)
-[![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=loadsheet%2Fglosslint&workflow=pkg-pr-new.yml&icon=github)](https://github.com/loadsheet/glosslint/actions/workflows/pkg-pr-new.yml)
+[![CI](https://comark-ui.onmax.me/badge.svg?source=github-actions&repository=words-with-agents%2Fglosslint&workflow=pkg-pr-new.yml&icon=github)](https://github.com/words-with-agents/glosslint/actions/workflows/pkg-pr-new.yml)
 [![license: MIT](https://comark-ui.onmax.me/badge.svg?label=license&value=MIT)](./LICENSE)
 
 <!-- /automd -->
@@ -17,7 +17,7 @@ glosslint checks your product's vocabulary against one Markdown file, `.agents/g
 
 ## The glossary
 
-Write your product's terms in `.agents/glossary.md`. This excerpt comes from the bike-share app in [`examples/basic/.agents/glossary.md`](https://github.com/loadsheet/glosslint/blob/main/examples/basic/.agents/glossary.md):
+Write your product's terms in `.agents/glossary.md`. This excerpt comes from the bike-share app in [`examples/basic/.agents/glossary.md`](https://github.com/words-with-agents/glosslint/blob/main/examples/basic/.agents/glossary.md):
 
 <!-- prettier-ignore -->
 ```md

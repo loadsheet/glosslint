@@ -5,13 +5,13 @@ navigation.order: 8
 icon: i-lucide-arrow-right-left
 ---
 
-glosslint builds its `tech` preset from [case-police](https://github.com/antfu/case-police) 2.2.1 (MIT License, see [`NOTICE`](https://github.com/loadsheet/glosslint/blob/main/NOTICE)) so you can keep the same casing rules alongside your own glossary.
+glosslint builds its `tech` preset from [case-police](https://github.com/antfu/case-police) 2.2.1 (MIT License, see [`NOTICE`](https://github.com/words-with-agents/glosslint/blob/main/NOTICE)) so you can keep the same casing rules alongside your own glossary.
 
 ## Coverage and parity
 
-[`scripts/tech.ts`](https://github.com/loadsheet/glosslint/blob/main/scripts/tech.ts) reads all 5 case-police dictionaries (488 entries: 309 `softwares`, 118 `abbreviates`, 30 `brands`, 18 `general`, 13 `products`) and outputs 477 keys plus 7 allowed joined spellings, each with `case: "exact"` and `skip: ["lower", "upper"]`.
+[`scripts/tech.ts`](https://github.com/words-with-agents/glosslint/blob/main/scripts/tech.ts) reads all 5 case-police dictionaries (488 entries: 309 `softwares`, 118 `abbreviates`, 30 `brands`, 18 `general`, 13 `products`) and outputs 477 keys plus 7 allowed joined spellings, each with `case: "exact"` and `skip: ["lower", "upper"]`.
 
-[`test/tech-parity.test.ts`](https://github.com/loadsheet/glosslint/blob/main/test/tech-parity.test.ts) tests all 488 entries in 4 forms (Capitalised, lower, UPPER, canonical: 1,952 cases). 1,945 match case-police verbatim. The 7 differences are joined spellings placed in `allow` alongside their spaced terms (`Antdesign` stays as written, while `Ant design` still becomes `Ant Design`):
+[`test/tech-parity.test.ts`](https://github.com/words-with-agents/glosslint/blob/main/test/tech-parity.test.ts) tests all 488 entries in 4 forms (Capitalised, lower, UPPER, canonical: 1,952 cases). 1,945 match case-police verbatim. The 7 differences are joined spellings placed in `allow` alongside their spaced terms (`Antdesign` stays as written, while `Ant design` still becomes `Ant Design`):
 
 | Term in `tech` | Joined spelling in `allow` |
 | --- | --- |
