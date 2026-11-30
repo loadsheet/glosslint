@@ -204,9 +204,6 @@ function clearQuery(event: KeyboardEvent) {
 }
 
 .gv :deep(p) { margin: 0; text-wrap: pretty; }
-/* Comark's wrapper stays out of the layout, so a rendered text flows inline like the plain text it replaces. */
-.gv :deep(.comark-content) { display: contents; }
-.gv :deep(.comark-content code) { padding: 0 4px; border-radius: 4px; background: var(--ui-bg-elevated); font: .9em var(--font-mono, ui-monospace, monospace); }
 .gv :focus-visible { outline: 2px solid var(--gv-accent); outline-offset: 2px; border-radius: 4px; }
 
 .gv-in { max-width: 744px; margin: 0 auto; padding: 0 16px; }
@@ -338,9 +335,9 @@ function clearQuery(event: KeyboardEvent) {
   .gv .gv-problems dd { grid-column: 2; }
   .gv .gv-rules dt:first-child { margin-top: 0; }
   .gv-foot, .gv-letter { padding-left: 0; }
-  .gv-bar-row { padding-left: 0; }
+  .gv-bar-row { gap: 8px; padding-left: 0; }
   .gv-title { font-size: 20px; }
-  .gv-q { font-size: 16px; }
+  .gv-q { flex: 1 1 0; min-width: 0; font-size: 16px; }
 }
 
 /* Wide: two columns, entries running down the first and then the second, like a printed dictionary. */

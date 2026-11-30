@@ -238,11 +238,11 @@ onMounted(() => {
     <template v-if="pasted && glossary && !message" #actions>
       <button type="button" class="gv-action" :disabled="!shareLink" @click="copy(shareLink)">
         <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" class="gv-action-icon" />
-        <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
+        <span class="gv-action-label" aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
       </button>
       <button type="button" class="gv-action" @click="clear()">
         <UIcon name="i-lucide-rotate-ccw" class="gv-action-icon" />
-        <span>Clear</span>
+        <span class="gv-action-label">Clear</span>
       </button>
     </template>
     <template v-if="!(pasted && glossary && !message)" #source>
@@ -343,6 +343,11 @@ onMounted(() => {
 .gv-action:active:not(:disabled) { transform: scale(.96); }
 .gv-action:focus-visible { outline: 2px solid var(--ui-border-inverted); outline-offset: 2px; }
 .gv-action:disabled { opacity: .5; cursor: default; }
+/* On a phone the row also holds the search box, so the buttons keep only their icons; the labels stay for screen readers. */
+@container (max-width: 559px) {
+  .gv-action { padding: 4px 7px; }
+  .gv-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {
