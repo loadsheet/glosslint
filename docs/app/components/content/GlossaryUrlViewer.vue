@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // The /viewer page: paste a GitHub repo or a glossary.md link and read the glossary with your team. A repo's glossary
 // goes into the address as `?repo=owner/repo` or `?repo=owner/repo/folder`, any other link as `?url=`, so the address
-// opens the same glossary. With neither, the page waits for a link and offers the basic example.
-import { type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
+// opens the same glossary. With neither, the page waits for a link and offers the basic example. A pasted or dropped
+// file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
+// browser and a reload keeps it.
+import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
 const DEMO = 'words-with-agents/glosslint/examples/basic'
 const TITLE = 'GLOSSLINT_G001'
+const PASTED = 'glosslint:viewer:pasted'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +23,8 @@ const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
+const pasted = ref(false)
+const dragging = ref(false)
 let runs = 0
 let loadedQuery: { repo?: string, url?: string } = {}
 
@@ -30,19 +35,44 @@ const fileLink = computed(() => field.value === loaded.value ? glossary.value?.s
 
 const withoutScheme = (href: string) => href.replace(/^https:\/\//, '')
 
+// sessionStorage can be missing or full; the pasted glossary then lasts until a reload.
+function remember(text?: string) {
+  try {
+    if (text) sessionStorage.setItem(PASTED, text)
+    else sessionStorage.removeItem(PASTED)
+  }
+  catch {}
+}
+
+function recall() {
+  try {
+    return sessionStorage.getItem(PASTED) ?? ''
+  }
+  catch {
+    return ''
+  }
+}
+
+function accept(text: string, source?: GlossarySource, what = 'file') {
+  const next = loadGlossary(text, source)
+  if (next.problems.some(problem => problem.code === TITLE)) {
+    message.value = { title: `This ${what} isn’t a glossary`, detail: 'A glossary starts with # Glossary.' }
+    return false
+  }
+  glossary.value = next
+  message.value = undefined
+  input.value?.blur()
+  return true
+}
+
 function show(result: Resolved) {
   if ('message' in result) {
     message.value = result.message
     return
   }
-  const next = loadGlossary(result.text, result.source)
-  if (next.problems.some(problem => problem.code === TITLE)) {
-    message.value = { title: 'This file isn’t a glossary', detail: 'A glossary starts with # Glossary.' }
-    return
-  }
-  glossary.value = next
-  message.value = undefined
-  input.value?.blur()
+  if (!accept(result.text, result.source)) return
+  pasted.value = false
+  remember()
   const { short, href } = result.source
   field.value = loaded.value = short ?? withoutScheme(href)
   loadedQuery = short ? { repo: short } : { url: loaded.value }
@@ -81,9 +111,37 @@ function demo() {
 
 const pick = (item: MessageItem) => item.file && run(() => readGitHubFile(item.file!))
 
-// Pasting is the whole gesture: the link loads without Enter.
-function onPaste() {
-  setTimeout(open)
+// A link is one line. More than one line, or a Markdown heading, is the file itself.
+const isFile = (text: string) => /\n|^#\s/.test(text.trim())
+
+// Opens a pasted or dropped file. An answer still on its way for a link is dropped, so it can't replace it.
+function openText(text: string) {
+  runs++
+  busy.value = false
+  if (!accept(text, undefined, 'text')) return
+  pasted.value = true
+  remember(text)
+  field.value = loaded.value = ''
+  loadedQuery = {}
+  address({})
+}
+
+// Pasting is the whole gesture: a link loads without Enter, and a file opens as it is. The field would join a
+// file's lines into one, so the paste never reaches it.
+function onPaste(event: ClipboardEvent) {
+  const text = event.clipboardData?.getData('text/plain') ?? ''
+  if (!isFile(text)) return void setTimeout(open)
+  event.preventDefault()
+  openText(text)
+}
+
+async function onDrop(event: DragEvent) {
+  dragging.value = false
+  const file = event.dataTransfer?.files[0]
+  const text = file ? await file.text() : event.dataTransfer?.getData('text/plain') ?? ''
+  if (file || isFile(text)) return openText(text)
+  field.value = text
+  open()
 }
 
 // Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
@@ -109,13 +167,15 @@ function keepFocus(event: MouseEvent) {
 function clear() {
   glossary.value = undefined
   loaded.value = ''
+  pasted.value = false
+  remember()
   settle()
 }
 
 // The address drives the page: a link opens its glossary, the bare /viewer empties it. `show()` writes the
 // address of what it loaded, which matches `loaded` and reads nothing again.
 function follow(value: string) {
-  if (!value) return clear()
+  if (!value) return pasted.value ? settle() : clear()
   if (value === loaded.value) return settle()
   field.value = value
   busy.value = true
@@ -128,6 +188,8 @@ function focusHero() {
 }
 
 onMounted(() => {
+  const kept = !queried() && recall()
+  if (kept) openText(kept)
   watch(queried, follow, { immediate: true })
   watch(hero, now => now && nextTick(focusHero))
   focusHero()
@@ -138,18 +200,24 @@ onMounted(() => {
   <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
     <template #source>
       <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
-      <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo or a glossary.md link to read every term on one page.</p>
-      <div class="gv-field">
+      <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo, a glossary.md link, or the file itself.</p>
+      <div class="gv-field" :class="{ 'is-dragging': dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
+        <div v-if="pasted && glossary" class="gv-url gv-pasted">
+          <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
+          <span class="gv-pasted-name">Pasted glossary</span>
+          <span v-if="glossary.own.length" class="gv-pasted-meta">· {{ glossary.own.length }} terms</span>
+        </div>
         <input
+          v-else
           ref="input"
           v-model="field"
           class="gv-url"
           type="text"
           inputmode="url"
           enterkeyhint="go"
-          aria-label="GitHub repo or glossary.md URL"
+          aria-label="GitHub repo, glossary.md URL, or the glossary itself"
           :aria-describedby="hero ? 'viewer-hint' : undefined"
-          placeholder="owner/repo or glossary.md URL"
+          placeholder="owner/repo, a link, or the file"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
@@ -159,7 +227,10 @@ onMounted(() => {
           @keydown.esc.prevent="dismiss"
           @paste="onPaste"
         >
-        <span v-if="busy" class="gv-end gv-spin" aria-hidden="true" />
+        <button v-if="pasted && glossary" type="button" class="gv-end" aria-label="Close the glossary" title="Close" @click="clear()">
+          ×
+        </button>
+        <span v-else-if="busy" class="gv-end gv-spin" aria-hidden="true" />
         <a
           v-else-if="fileLink"
           class="gv-end"
@@ -176,6 +247,9 @@ onMounted(() => {
       <button v-if="!glossary && !message" type="button" class="gv-demo" :disabled="busy" @click="keepFocus($event); demo()">
         See a demo
       </button>
+      <p v-if="hero" class="gv-private">
+        <UIcon name="i-lucide-lock" /> Pasted text stays in your browser.
+      </p>
     </template>
   </GlossaryViewer>
 </template>
@@ -201,6 +275,20 @@ onMounted(() => {
 }
 .gv-url:focus { border-color: var(--gl-cyan-text, var(--ui-primary)); outline: 0; }
 .gv-url::placeholder { color: var(--ui-text-muted); }
+.is-dragging .gv-url { border-color: var(--gl-cyan-text, var(--ui-primary)); box-shadow: var(--gl-glow-ring); }
+
+/* A pasted file has no link to edit: the field names it, and × closes it. */
+.gv-pasted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.gv-pasted-icon { flex: none; color: var(--gl-cyan-text, var(--ui-primary)); }
+.gv-pasted-name { font-weight: 500; }
+.gv-pasted-meta { overflow: hidden; color: var(--ui-text-muted); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {
@@ -251,6 +339,16 @@ onMounted(() => {
 .gv-demo:hover:not(:disabled) { color: var(--ui-text-highlighted); border-color: var(--ui-border-accented); }
 .gv-demo:disabled { opacity: .5; cursor: default; }
 .gv-demo:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); outline-offset: 2px; }
+
+.glossary-url-viewer .gv-private {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 16px 0 0;
+  color: var(--ui-text-muted);
+  font-size: 13px;
+}
 
 /* The bare /viewer: one centred column, the field a little above the middle of the screen. */
 .is-hero :deep(.gv-in) { max-width: 592px; }

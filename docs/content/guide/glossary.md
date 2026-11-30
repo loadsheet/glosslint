@@ -8,7 +8,7 @@ icon: i-lucide-file-text
 
 `.agents/glossary.md` is a Markdown file that defines your project's vocabulary for people, coding agents, and glosslint. The [CLI](/integrations/cli), ESLint (`glosslint()`), Oxlint, and `fromGlossary()` read it from `.agents/glossary.md` by default, or from another path with `--glossary <path>`, `glossary` in ESLint, `settings.glosslint.glossary` in Oxlint, or `fromGlossary(path)`.
 
-To read a glossary with your team, paste its GitHub link into the [glossary viewer](/viewer).
+To read a glossary with your team, paste its GitHub link into the [glossary viewer](/viewer). For a private glossary, paste or drop the file itself: it stays in your browser.
 
 ```md [.agents/glossary.md]
 # Glossary
