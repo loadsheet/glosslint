@@ -5,6 +5,7 @@
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
+import { useClipboard, useDropZone, useSessionStorage } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
@@ -19,14 +20,16 @@ const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const queried = () => text(route.query.repo) || text(route.query.url)
 
 const input = useTemplateRef<HTMLInputElement>('input')
+const fieldBox = useTemplateRef<HTMLElement>('fieldBox')
 const field = ref(queried())
 const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 const pasted = ref(false)
-const dragging = ref(false)
-const copied = ref(false)
+const kept = useSessionStorage<string | null>(PASTED, null, { initOnMounted: true, writeDefaults: false, flush: 'sync' })
+const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
+const { isOverDropZone: dragging } = useDropZone(fieldBox, { onDrop: files => files?.[0] && openFile(files[0]) })
 let pastedText = ''
 let runs = 0
 let loadedQuery: { repo?: string, url?: string } = {}
@@ -38,22 +41,10 @@ const fileLink = computed(() => field.value === loaded.value ? glossary.value?.s
 
 const withoutScheme = (href: string) => href.replace(/^https:\/\//, '')
 
-// sessionStorage can be missing or full; the pasted glossary then lasts until a reload, and the old one is gone.
+// The old text goes first: when sessionStorage is full, a reload starts empty instead of showing the wrong glossary.
 function remember(text?: string) {
-  try {
-    sessionStorage.removeItem(PASTED)
-    if (text) sessionStorage.setItem(PASTED, text)
-  }
-  catch {}
-}
-
-function recall() {
-  try {
-    return sessionStorage.getItem(PASTED) ?? ''
-  }
-  catch {
-    return ''
-  }
+  kept.value = null
+  kept.value = text || null
 }
 
 function accept(text: string, source?: GlossarySource, what = 'file') {
@@ -139,10 +130,7 @@ function onPaste(event: ClipboardEvent) {
   openText(text)
 }
 
-async function onDrop(event: DragEvent) {
-  dragging.value = false
-  const file = event.dataTransfer?.files[0]
-  if (!file) return
+async function openFile(file: File) {
   const current = ++runs
   busy.value = false
   const text = await file.text()
@@ -150,9 +138,7 @@ async function onDrop(event: DragEvent) {
 }
 
 async function share() {
-  await navigator.clipboard.writeText(`${location.origin}${location.pathname}#g=${await pack(pastedText)}`)
-  copied.value = true
-  setTimeout(() => copied.value = false, 2000)
+  await copy(`${location.origin}${location.pathname}#g=${await pack(pastedText)}`)
 }
 
 // Opens a shared link once, then drops the fragment, so × and a reload behave as after a paste.
@@ -210,8 +196,7 @@ function focusHero() {
 
 onMounted(() => {
   const packed = !queried() && location.hash.match(/^#g=([\w-]+)$/)?.[1]
-  const kept = !queried() && recall()
-  if (kept && !packed) openText(kept)
+  if (kept.value && !queried() && !packed) openText(kept.value)
   watch(queried, follow, { immediate: true })
   if (packed) void openShared(packed)
   watch(hero, now => now && nextTick(focusHero))
@@ -224,7 +209,7 @@ onMounted(() => {
     <template #source>
       <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
       <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo, a glossary.md link, or the file itself.</p>
-      <div class="gv-field" :class="{ 'is-dragging': dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
+      <div ref="fieldBox" class="gv-field" :class="{ 'is-dragging': dragging }">
         <div v-if="pasted && glossary" class="gv-url gv-pasted">
           <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
           <span class="gv-pasted-name">Pasted glossary</span>
