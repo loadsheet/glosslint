@@ -1,6 +1,6 @@
-import { createStyle } from "readerly/color";
 import { tree } from "readerly/tree";
 import type { GlossaryProblem } from "./glossary-text.ts";
+import { createStyle } from "./style.ts";
 import { capitalise } from "./words.ts";
 import type { CliFinding, CliReport, Finding, FindingCode, Term, TermSummary } from "./types.ts";
 

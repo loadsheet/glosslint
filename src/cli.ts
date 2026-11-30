@@ -5,7 +5,6 @@ import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { cac } from "cac";
-import { colorEnabled, createStyle } from "readerly/color";
 import { tree } from "readerly/tree";
 import { escapePath, glob, isDynamicPattern } from "tinyglobby";
 import pkg from "../package.json" with { type: "json" };
@@ -14,6 +13,7 @@ import { formatDoctor, formatFindings, formatFixed, toJson } from "./format.ts";
 import { DEFAULT_GLOSSARY, GLOSSARY_PROBLEMS, readGlossary } from "./glossary.ts";
 import type { GlossaryProblem } from "./glossary.ts";
 import { createMatcher } from "./matcher.ts";
+import { createStyle } from "./style.ts";
 import {
   explain,
   explainMatches,
@@ -32,7 +32,7 @@ export interface CliIo {
   cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
-  /** Whether stdout is a terminal that takes colors, used when `--color` is not given. */
+  /** The automatic color default, used when neither color flag is given. */
   color?: boolean;
 }
 
@@ -653,12 +653,19 @@ function printError(error: ConfigErrorLike & { corpus?: string }, io: CliIo, col
   io.stderr(`${tree(`${style("red", `[${error.code}]`)} ${error.why}`, branches, style)}\n`);
 }
 
+function automaticColor(): boolean {
+  if (process.env.NO_COLOR) return false;
+  const force = process.env.FORCE_COLOR;
+  if (force !== undefined) return force !== "0" && force !== "false";
+  return process.stdout.isTTY === true && process.env.TERM !== "dumb";
+}
+
 function defaultIo(): CliIo {
   return {
     cwd: process.cwd(),
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),
-    color: colorEnabled({ env: process.env, isTTY: process.stdout.isTTY === true }),
+    color: automaticColor(),
   };
 }
 
