@@ -5,7 +5,7 @@
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
-import { useClipboard, useDropZone, useSessionStorage } from '@vueuse/core'
+import { computedAsync, useClipboard, useDropZone, useSessionStorage } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
@@ -27,10 +27,19 @@ const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 const pasted = ref(false)
-const kept = useSessionStorage<string | null>(PASTED, null, { initOnMounted: true, writeDefaults: false, flush: 'sync' })
+// A write that fails, as when sessionStorage is full, drops the old text, so a reload starts empty instead of showing
+// the wrong glossary.
+const kept = useSessionStorage<string | null>(PASTED, null, {
+  initOnMounted: true,
+  writeDefaults: false,
+  flush: 'sync',
+  onError: () => sessionStorage.removeItem(PASTED),
+})
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
 const { isOverDropZone: dragging } = useDropZone(fieldBox, { onDrop: files => files?.[0] && openFile(files[0]) })
-let pastedText = ''
+const pastedText = shallowRef('')
+// Built ahead of the click: Safari only lets the clipboard write happen inside the click itself.
+const shareLink = computedAsync(async () => pastedText.value && `${location.origin}${location.pathname}#g=${await pack(pastedText.value)}`, '')
 let runs = 0
 let loadedQuery: { repo?: string, url?: string } = {}
 
@@ -41,9 +50,7 @@ const fileLink = computed(() => field.value === loaded.value ? glossary.value?.s
 
 const withoutScheme = (href: string) => href.replace(/^https:\/\//, '')
 
-// The old text goes first: when sessionStorage is full, a reload starts empty instead of showing the wrong glossary.
 function remember(text?: string) {
-  kept.value = null
   kept.value = text || null
 }
 
@@ -114,7 +121,7 @@ function openText(text: string) {
   busy.value = false
   if (!accept(text, undefined, 'text')) return
   pasted.value = true
-  pastedText = text
+  pastedText.value = text
   remember(text)
   field.value = loaded.value = ''
   loadedQuery = {}
@@ -137,9 +144,7 @@ async function openFile(file: File) {
   if (current === runs) openText(text)
 }
 
-async function share() {
-  await copy(`${location.origin}${location.pathname}#g=${await pack(pastedText)}`)
-}
+const sharedIn = (hash: string) => queried() ? undefined : hash.match(/^#g=([\w-]+)$/)?.[1]
 
 // Opens a shared link once, then drops the fragment, so × and a reload behave as after a paste.
 async function openShared(packed: string) {
@@ -195,10 +200,16 @@ function focusHero() {
 }
 
 onMounted(() => {
-  const packed = !queried() && location.hash.match(/^#g=([\w-]+)$/)?.[1]
+  // A shared link skips the first `follow('')`, which would clear the glossary kept in the tab before the link opens.
+  const packed = sharedIn(location.hash)
   if (kept.value && !queried() && !packed) openText(kept.value)
-  watch(queried, follow, { immediate: true })
+  watch(queried, follow, { immediate: !packed })
   if (packed) void openShared(packed)
+  // A shared link opened in a tab already on /viewer changes only the fragment.
+  watch(() => route.hash, (hash) => {
+    const next = sharedIn(hash)
+    if (next) void openShared(next)
+  })
   watch(hero, now => now && nextTick(focusHero))
   focusHero()
 })
@@ -214,7 +225,7 @@ onMounted(() => {
           <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
           <span class="gv-pasted-name">Pasted glossary</span>
           <span v-if="glossary.own.length" class="gv-pasted-meta">· {{ glossary.own.length }} terms</span>
-          <button type="button" class="gv-share" @click="share">
+          <button type="button" class="gv-share" :disabled="!shareLink" @click="copy(shareLink)">
             <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
             <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
           </button>
