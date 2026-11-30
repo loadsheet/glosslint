@@ -67,7 +67,7 @@ export default defineNuxtConfig({
         { label: 'Playground', to: '/playground', icon: 'i-lucide-play' },
       ],
     },
-    github: { repo: 'loadsheet/glosslint', dir: 'docs/content' },
+    github: { repo: 'words-with-agents/glosslint', dir: 'docs/content' },
     socials: [
       { label: 'glosslint on npmx', icon: 'i-glosslint-npmx', to: 'https://npmx.dev/package/glosslint' },
       { label: '@_onmax on X', icon: 'i-simple-icons-x', to: 'https://x.com/_onmax' },

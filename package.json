@@ -17,12 +17,12 @@
     "x18n"
   ],
   "homepage": "https://glosslint.loadsheet.dev",
-  "bugs": "https://github.com/loadsheet/glosslint/issues",
+  "bugs": "https://github.com/words-with-agents/glosslint/issues",
   "license": "MIT",
   "author": "onmax",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/loadsheet/glosslint.git"
+    "url": "git+https://github.com/words-with-agents/glosslint.git"
   },
   "bin": {
     "glosslint": "./dist/cli.mjs"
