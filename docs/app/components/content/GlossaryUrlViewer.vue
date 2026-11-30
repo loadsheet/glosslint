@@ -35,11 +35,11 @@ const fileLink = computed(() => field.value === loaded.value ? glossary.value?.s
 
 const withoutScheme = (href: string) => href.replace(/^https:\/\//, '')
 
-// sessionStorage can be missing or full; the pasted glossary then lasts until a reload.
+// sessionStorage can be missing or full; the pasted glossary then lasts until a reload, and the old one is gone.
 function remember(text?: string) {
   try {
+    sessionStorage.removeItem(PASTED)
     if (text) sessionStorage.setItem(PASTED, text)
-    else sessionStorage.removeItem(PASTED)
   }
   catch {}
 }
@@ -138,7 +138,10 @@ function onPaste(event: ClipboardEvent) {
 async function onDrop(event: DragEvent) {
   dragging.value = false
   const file = event.dataTransfer?.files[0]
-  if (file) openText(await file.text())
+  if (!file) return
+  const current = runs
+  const text = await file.text()
+  if (current === runs) openText(text)
 }
 
 // Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
@@ -224,7 +227,7 @@ onMounted(() => {
           @keydown.esc.prevent="dismiss"
           @paste="onPaste"
         >
-        <button v-if="pasted && glossary" type="button" class="gv-end" aria-label="Close the glossary" title="Close" @click="clear()">
+        <button v-if="pasted && glossary" type="button" class="gv-end" aria-label="Close" title="Close" @click="message ? settle() : clear()">
           ×
         </button>
         <span v-else-if="busy" class="gv-end gv-spin" aria-hidden="true" />
