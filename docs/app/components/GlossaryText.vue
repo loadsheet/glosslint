@@ -14,8 +14,8 @@ const parsed = computedAsync(async () => {
 })
 const nodes = computed(() => parsed.value?.text === props.text ? parsed.value.nodes : undefined)
 
-// Pasted and shared glossaries are untrusted, so no attribute from the Markdown reaches the DOM except an http(s) or
-// relative link target.
+// Pasted and shared glossaries are untrusted, so no attribute from the Markdown reaches the DOM except an absolute
+// http(s) link target. A relative link would resolve against this site, not the glossary's, so it stays text.
 function safeAttrs([tag, attrs]: Exclude<Node, string>) {
   if (tag === 'code') return { class: 'gl-code' }
   if (tag !== 'a' || typeof attrs.href !== 'string') return null
@@ -24,14 +24,18 @@ function safeAttrs([tag, attrs]: Exclude<Node, string>) {
 // URL.parse would read better, but Safari before 18 lacks it.
 function protocolOf(href: string) {
   try {
-    return new URL(href, 'https://glossary.invalid/').protocol
+    return new URL(href).protocol
   }
   catch {
     return ''
   }
 }
-const render = (node: Node): VNodeChild =>
-  typeof node === 'string' ? node : h(node[0]!, safeAttrs(node), node.slice(2).map(child => render(child as Node)))
+function render(node: Node): VNodeChild {
+  if (typeof node === 'string') return node
+  const attrs = safeAttrs(node)
+  const children = node.slice(2).map(child => render(child as Node))
+  return node[0] === 'a' && !attrs ? children : h(node[0]!, attrs, children)
+}
 const Inline = () => nodes.value!.map(render)
 </script>
 

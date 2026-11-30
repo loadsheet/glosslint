@@ -20,7 +20,8 @@ const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const queried = () => text(route.query.repo) || text(route.query.url)
 
 const input = useTemplateRef<HTMLInputElement>('input')
-const fieldBox = useTemplateRef<HTMLElement>('fieldBox')
+// The whole viewer takes a dropped file, so a second file replaces an open one even while the field is hidden.
+const viewer = useTemplateRef('viewer')
 const field = ref(queried())
 const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
@@ -48,7 +49,7 @@ const kept = useWebStorage<string | null>(PASTED, null, storage, {
   onError: () => storage.removeItem(PASTED),
 })
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
-const { isOverDropZone: dragging } = useDropZone(fieldBox, { onDrop: files => files?.[0] && openFile(files[0]) })
+const { isOverDropZone: dragging } = useDropZone(viewer, { onDrop: files => files?.[0] && openFile(files[0]) })
 const pastedText = shallowRef('')
 const here = useRequestURL()
 // Built ahead of the click: Safari only lets the clipboard write happen inside the click itself. Until the link for
@@ -234,7 +235,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
+  <GlossaryViewer id="viewer" ref="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero, 'is-dragging': dragging }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
     <template v-if="pasted && glossary && !message" #actions>
       <button type="button" class="gv-action" :disabled="!shareLink" @click="copy(shareLink)">
         <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" class="gv-action-icon" />
@@ -248,7 +249,7 @@ onMounted(() => {
     <template v-if="!(pasted && glossary && !message)" #source>
       <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
       <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo, a glossary.md link, or the file itself.</p>
-      <div ref="fieldBox" class="gv-field" :class="{ 'is-dragging': dragging }">
+      <div class="gv-field">
         <input
           ref="input"
           v-model="field"
