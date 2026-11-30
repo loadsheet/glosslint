@@ -11,7 +11,7 @@ const isInline = (node: Node): boolean =>
 
 async function parseText(text: string) {
   const [p, ...rest] = (await parse(text)).nodes
-  if (rest.length || !Array.isArray(p) || p[0] !== 'p') return undefined
+  if (rest.length || !Array.isArray(p) || p[0] !== 'p' || p[1].$) return undefined
   const children = p.slice(2) as Node[]
   return children.every(isInline) ? children : undefined
 }
