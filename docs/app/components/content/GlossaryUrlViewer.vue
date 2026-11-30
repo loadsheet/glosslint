@@ -3,8 +3,10 @@
 // goes into the address as `?repo=owner/repo` or `?repo=owner/repo/folder`, any other link as `?url=`, so the address
 // opens the same glossary. With neither, the page waits for a link and offers the basic example. A pasted or dropped
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
-// browser and a reload keeps it.
+// browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
+import { computedAsync, type StorageLike, useClipboard, useDropZone, useStorage as useWebStorage } from '@vueuse/core'
+import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
 const DEMO = 'words-with-agents/glosslint/examples/basic'
@@ -18,13 +20,44 @@ const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const queried = () => text(route.query.repo) || text(route.query.url)
 
 const input = useTemplateRef<HTMLInputElement>('input')
+const fieldBox = useTemplateRef<HTMLElement>('fieldBox')
 const field = ref(queried())
 const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
 const message = ref<SourceMessage>()
 const busy = ref(false)
 const pasted = ref(false)
-const dragging = ref(false)
+// The server, or a browser that blocks site data, keeps nothing: the glossary still opens and shares, and a reload
+// starts empty.
+const nowhere: StorageLike = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+function tabStorage(): StorageLike {
+  try {
+    return import.meta.client ? window.sessionStorage : nowhere
+  }
+  catch {
+    return nowhere
+  }
+}
+const storage = tabStorage()
+// A write that fails, as when sessionStorage is full, drops the old text, so a reload starts empty instead of showing
+// the wrong glossary.
+const kept = useWebStorage<string | null>(PASTED, null, storage, {
+  initOnMounted: true,
+  writeDefaults: false,
+  flush: 'sync',
+  onError: () => storage.removeItem(PASTED),
+})
+const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
+const { isOverDropZone: dragging } = useDropZone(fieldBox, { onDrop: files => files?.[0] && openFile(files[0]) })
+const pastedText = shallowRef('')
+const here = useRequestURL()
+// Built ahead of the click: Safari only lets the clipboard write happen inside the click itself. Until the link for
+// the glossary on screen is ready, there is none, so the button never copies the previous one.
+const shareable = computedAsync(async () => {
+  const text = pastedText.value
+  return { text, link: text && `${here.origin}${here.pathname}#g=${await pack(text)}` }
+}, { text: '', link: '' })
+const shareLink = computed(() => shareable.value.text === pastedText.value ? shareable.value.link : '')
 let runs = 0
 let loadedQuery: { repo?: string, url?: string } = {}
 
@@ -35,22 +68,8 @@ const fileLink = computed(() => field.value === loaded.value ? glossary.value?.s
 
 const withoutScheme = (href: string) => href.replace(/^https:\/\//, '')
 
-// sessionStorage can be missing or full; the pasted glossary then lasts until a reload, and the old one is gone.
 function remember(text?: string) {
-  try {
-    sessionStorage.removeItem(PASTED)
-    if (text) sessionStorage.setItem(PASTED, text)
-  }
-  catch {}
-}
-
-function recall() {
-  try {
-    return sessionStorage.getItem(PASTED) ?? ''
-  }
-  catch {
-    return ''
-  }
+  kept.value = text || null
 }
 
 function accept(text: string, source?: GlossarySource, what = 'file') {
@@ -120,6 +139,7 @@ function openText(text: string) {
   busy.value = false
   if (!accept(text, undefined, 'text')) return
   pasted.value = true
+  pastedText.value = text
   remember(text)
   field.value = loaded.value = ''
   loadedQuery = {}
@@ -135,14 +155,23 @@ function onPaste(event: ClipboardEvent) {
   openText(text)
 }
 
-async function onDrop(event: DragEvent) {
-  dragging.value = false
-  const file = event.dataTransfer?.files[0]
-  if (!file) return
+async function openFile(file: File) {
   const current = ++runs
   busy.value = false
   const text = await file.text()
   if (current === runs) openText(text)
+}
+
+const sharedIn = (hash: string) => queried() ? undefined : hash.match(/^#g=([\w-]+)$/)?.[1]
+
+// Opens a shared link once, then drops the fragment, so × and a reload behave as after a paste.
+async function openShared(packed: string) {
+  const current = ++runs
+  const text = await unpack(packed).catch(() => '')
+  if (current !== runs) return
+  void router.replace({ query: route.query, hash: '' })
+  if (text) openText(text)
+  else message.value = { title: 'This link is cut short', detail: 'Part of the glossary is missing from the link.' }
 }
 
 // Settles on what is on screen: an answer still on its way is dropped, so it can't replace the page or its address.
@@ -189,9 +218,16 @@ function focusHero() {
 }
 
 onMounted(() => {
-  const kept = !queried() && recall()
-  if (kept) openText(kept)
-  watch(queried, follow, { immediate: true })
+  // A shared link skips the first `follow('')`, which would clear the glossary kept in the tab before the link opens.
+  const packed = sharedIn(location.hash)
+  if (kept.value && !queried() && !packed) openText(kept.value)
+  watch(queried, follow, { immediate: !packed })
+  if (packed) void openShared(packed)
+  // A shared link opened in a tab already on /viewer changes only the fragment.
+  watch(() => route.hash, (hash) => {
+    const next = sharedIn(hash)
+    if (next) void openShared(next)
+  })
   watch(hero, now => now && nextTick(focusHero))
   focusHero()
 })
@@ -202,11 +238,15 @@ onMounted(() => {
     <template #source>
       <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
       <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo, a glossary.md link, or the file itself.</p>
-      <div class="gv-field" :class="{ 'is-dragging': dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop">
+      <div ref="fieldBox" class="gv-field" :class="{ 'is-dragging': dragging }">
         <div v-if="pasted && glossary" class="gv-url gv-pasted">
           <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
           <span class="gv-pasted-name">Pasted glossary</span>
           <span v-if="glossary.own.length" class="gv-pasted-meta">· {{ glossary.own.length }} terms</span>
+          <button type="button" class="gv-share" :disabled="!shareLink" @click="copy(shareLink)">
+            <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
+            <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
+          </button>
         </div>
         <input
           v-else
@@ -290,6 +330,24 @@ onMounted(() => {
 .gv-pasted-icon { flex: none; color: var(--gl-cyan-text, var(--ui-primary)); }
 .gv-pasted-name { font-weight: 500; }
 .gv-pasted-meta { overflow: hidden; color: var(--ui-text-muted); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.gv-share {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color .15s ease-out;
+}
+.gv-share:hover { color: var(--ui-text-highlighted); }
+.gv-share:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {
