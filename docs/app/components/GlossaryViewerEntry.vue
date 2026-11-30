@@ -33,21 +33,21 @@ const forms = computed(() => byLocale(props.term.forms))
     <span v-if="origin" class="gv-tag">{{ origin }}</span>
   </div>
   <dl class="gv-rows">
-    <template v-if="term.description"><dt>What</dt><dd>{{ term.description }}</dd></template>
-    <template v-if="term.nuance"><dt>How</dt><dd>{{ term.nuance }}</dd></template>
-    <template v-if="term.why"><dt>Why</dt><dd>{{ term.why }}</dd></template>
+    <template v-if="term.description"><dt>What</dt><dd><GlossaryText :text="term.description" /></dd></template>
+    <template v-if="term.nuance"><dt>How</dt><dd><GlossaryText :text="term.nuance" /></dd></template>
+    <template v-if="term.why"><dt>Why</dt><dd><GlossaryText :text="term.why" /></dd></template>
     <template v-if="avoid.length">
       <dt>Avoid</dt>
       <dd>
         <template v-for="(item, index) in avoid" :key="item.word">
-          <span v-if="withReasons" class="gv-line"><span class="gv-avoid"><template v-for="(part, at) in marked(item.word)" :key="at"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span><template v-if="item.why"> {{ item.why }}</template></span>
+          <span v-if="withReasons" class="gv-line"><span class="gv-avoid"><template v-for="(part, at) in marked(item.word)" :key="at"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span><template v-if="item.why"> <GlossaryText :text="item.why" /></template></span>
           <template v-else><span class="gv-avoid"><template v-for="(part, at) in marked(item.word)" :key="at"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span><template v-if="index < avoid.length - 1">, </template></template>
         </template>
       </dd>
     </template>
     <template v-if="term.examples?.good?.length">
       <dt>Good</dt>
-      <dd><span v-for="example in term.examples.good" :key="example" class="gv-line">{{ example }}</span></dd>
+      <dd><span v-for="example in term.examples.good" :key="example" class="gv-line"><GlossaryText :text="example" /></span></dd>
     </template>
     <template v-if="bad.length">
       <dt>Bad</dt>

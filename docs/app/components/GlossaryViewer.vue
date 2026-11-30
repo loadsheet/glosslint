@@ -29,6 +29,8 @@ const emit = defineEmits<{
 defineSlots<{
   /** The left of the top bar: a URL field, a file path. */
   source?: () => unknown
+  /** Beside the title, such as a share button. */
+  actions?: () => unknown
 }>()
 
 const query = ref('')
@@ -97,6 +99,7 @@ function clearQuery(event: KeyboardEvent) {
       <div class="gv-in">
         <div class="gv-bar-row">
           <h1 class="gv-title">{{ glossary.title || 'Glossary' }} <span class="gv-muted">{{ glossary.own.length || '' }}</span></h1>
+          <slot name="actions" />
           <input
             :id="`${id}-q`"
             v-model="query"
@@ -129,7 +132,7 @@ function clearQuery(event: KeyboardEvent) {
 
       <template v-else-if="glossary && !q">
         <header v-if="glossary.intro || shownProblems.length || rules.length" class="gv-head">
-          <p v-if="glossary.intro" class="gv-lede">{{ glossary.intro }}</p>
+          <p v-if="glossary.intro" class="gv-lede"><GlossaryText :text="glossary.intro" /></p>
           <dl v-if="shownProblems.length" class="gv-rows gv-problems">
             <template v-for="(problem, index) in shownProblems" :key="index">
               <dt>{{ problem.line }}</dt>
@@ -191,6 +194,9 @@ function clearQuery(event: KeyboardEvent) {
 }
 
 .gv :deep(p) { margin: 0; text-wrap: pretty; }
+/* Comark's wrapper stays out of the layout, so a rendered text flows inline like the plain text it replaces. */
+.gv :deep(.comark-content) { display: contents; }
+.gv :deep(.comark-content code) { padding: 0 4px; border-radius: 4px; background: var(--ui-bg-elevated); font: .9em var(--font-mono, ui-monospace, monospace); }
 .gv :focus-visible { outline: 2px solid var(--gv-accent); outline-offset: 2px; border-radius: 4px; }
 
 .gv-in { max-width: 744px; margin: 0 auto; padding: 0 16px; }

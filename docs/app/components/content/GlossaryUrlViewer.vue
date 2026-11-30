@@ -235,21 +235,20 @@ onMounted(() => {
 
 <template>
   <GlossaryViewer id="viewer" class="glossary-url-viewer not-prose" :class="{ 'is-hero': hero }" :glossary="glossary" :message="message" :busy="busy" problems="blocking" @pick="pick">
-    <template #source>
+    <template v-if="pasted && glossary && !message" #actions>
+      <button type="button" class="gv-share" :disabled="!shareLink" @click="copy(shareLink)">
+        <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
+        <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
+      </button>
+      <button type="button" class="gv-close" aria-label="Close the glossary" title="Close" @click="clear()">
+        ×
+      </button>
+    </template>
+    <template v-if="!(pasted && glossary && !message)" #source>
       <h1 v-if="!glossary" :class="hero ? 'gv-hero-title' : 'sr-only'">Open a glossary</h1>
       <p v-if="hero" id="viewer-hint" class="gv-hero-hint">Paste a GitHub repo, a glossary.md link, or the file itself.</p>
       <div ref="fieldBox" class="gv-field" :class="{ 'is-dragging': dragging }">
-        <div v-if="pasted && glossary" class="gv-url gv-pasted">
-          <UIcon name="i-lucide-file-text" class="gv-pasted-icon" />
-          <span class="gv-pasted-name">Pasted glossary</span>
-          <span v-if="glossary.own.length" class="gv-pasted-meta">· {{ glossary.own.length }} terms</span>
-          <button type="button" class="gv-share" :disabled="!shareLink" @click="copy(shareLink)">
-            <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-link'" />
-            <span aria-live="polite">{{ copied ? 'Copied' : 'Share link' }}</span>
-          </button>
-        </div>
         <input
-          v-else
           ref="input"
           v-model="field"
           class="gv-url"
@@ -268,10 +267,7 @@ onMounted(() => {
           @keydown.esc.prevent="dismiss"
           @paste="onPaste"
         >
-        <button v-if="pasted && glossary" type="button" class="gv-end" aria-label="Close" title="Close" @click="message ? settle() : clear()">
-          ×
-        </button>
-        <span v-else-if="busy" class="gv-end gv-spin" aria-hidden="true" />
+        <span v-if="busy" class="gv-end gv-spin" aria-hidden="true" />
         <a
           v-else-if="fileLink"
           class="gv-end"
@@ -318,24 +314,12 @@ onMounted(() => {
 .gv-url::placeholder { color: var(--ui-text-muted); }
 .is-dragging .gv-url { border-color: var(--gl-cyan-text, var(--ui-primary)); box-shadow: var(--gl-glow-ring); }
 
-/* A pasted file has no link to edit: the field names it, and × closes it. */
-.gv-pasted {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-family: inherit;
-  white-space: nowrap;
-}
-.gv-pasted-icon { flex: none; color: var(--gl-cyan-text, var(--ui-primary)); }
-.gv-pasted-name { font-weight: 500; }
-.gv-pasted-meta { overflow: hidden; color: var(--ui-text-muted); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* Beside the title of a pasted glossary: copy a link that carries it, or close it. */
 .gv-share {
   display: flex;
   flex: none;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
   padding: 2px 6px;
   border: 0;
   border-radius: 6px;
@@ -348,6 +332,21 @@ onMounted(() => {
 }
 .gv-share:hover { color: var(--ui-text-highlighted); }
 .gv-share:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
+.gv-share:disabled { opacity: .5; cursor: default; }
+.gv-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ui-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.gv-close:hover { color: var(--ui-text-highlighted); }
+.gv-close:focus-visible { outline: 2px solid var(--gl-cyan-text, var(--ui-primary)); }
 
 /* One slot at the end of the field: open the file, open what you typed, or wait. */
 .gv-end {
