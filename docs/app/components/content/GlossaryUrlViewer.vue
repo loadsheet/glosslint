@@ -139,7 +139,8 @@ async function onDrop(event: DragEvent) {
   dragging.value = false
   const file = event.dataTransfer?.files[0]
   if (!file) return
-  const current = runs
+  const current = ++runs
+  busy.value = false
   const text = await file.text()
   if (current === runs) openText(text)
 }
