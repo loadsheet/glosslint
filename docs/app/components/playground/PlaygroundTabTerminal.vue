@@ -2,6 +2,7 @@
 // The Terminal tab of /playground: buttons that run the commands on the workspace files, their output, and on a
 // finding a hover card with its quick fixes, as VS Code shows a TypeScript error.
 import { useWorkspace } from '@vite-hub/ui/workspace'
+import { useEventListener, useTimeoutFn, useWindowSize, watchDebounced } from '@vueuse/core'
 import { doctor, fixAll, lint } from '~/playground/commands'
 import { applies, applyEdits, type CommandOutput, type OutputLine, type PlaygroundFinding, type QuickFix } from '~/playground/findings'
 
@@ -34,14 +35,9 @@ async function run(action: Action, options: { keepNote?: boolean } = {}) {
 }
 
 // The output follows the files, as a linter in watch mode does: an edit or a fix runs the last command again.
-let timer: ReturnType<typeof setTimeout> | undefined
-watch(files, () => {
-  if (!last.value) return
-  clearTimeout(timer)
-  const action = last.value
-  timer = setTimeout(() => void run(action, { keepNote: true }), 250)
-})
-onBeforeUnmount(() => clearTimeout(timer))
+watchDebounced(files, () => {
+  if (last.value) void run(last.value, { keepNote: true })
+}, { debounce: 250 })
 
 async function write(changed: Record<string, string>) {
   for (const [path, text] of Object.entries(changed)) await setFile(path, text)
@@ -73,27 +69,29 @@ async function apply(fix: QuickFix) {
 
 // The hover card: it opens on hover or focus of a finding's line, stays while the pointer is on it, and a tap pins it.
 const card = ref<{ finding: PlaygroundFinding, top: number, left: number, pinned: boolean }>()
-let hideTimer: ReturnType<typeof setTimeout> | undefined
+const hideLater = useTimeoutFn(() => (card.value = undefined), 200, { immediate: false })
+const { width: windowWidth } = useWindowSize()
 
 function open(id: string | undefined, event: Event, pinned = false) {
   const finding = id ? findings.value.get(id) : undefined
   const target = (event.currentTarget as HTMLElement | null)?.querySelector('.pg-mark') ?? event.currentTarget
   if (!finding || !(target instanceof HTMLElement)) return
-  clearTimeout(hideTimer)
+  hideLater.stop()
+  // doctor-disable-next-line vueuse/prefer-use-scroll-and-element -- one read of the hovered line, where the card opens
   const box = target.getBoundingClientRect()
-  const width = Math.min(480, window.innerWidth - 16)
+  const width = Math.min(480, windowWidth.value - 16)
   card.value = {
     finding,
     top: box.bottom + 4,
-    left: Math.max(8, Math.min(box.left, window.innerWidth - width - 8)),
+    left: Math.max(8, Math.min(box.left, windowWidth.value - width - 8)),
     pinned: pinned || card.value?.pinned === true && card.value.finding.id === id,
   }
 }
 
 function hide(now = false) {
-  clearTimeout(hideTimer)
+  hideLater.stop()
   if (now) card.value = undefined
-  else if (!card.value?.pinned) hideTimer = setTimeout(() => (card.value = undefined), 200)
+  else if (!card.value?.pinned) hideLater.start()
 }
 
 function toggle(id: string | undefined, event: Event) {
@@ -106,7 +104,7 @@ function toggle(id: string | undefined, event: Event) {
   open(id, event, true)
 }
 
-const keep = () => clearTimeout(hideTimer)
+const keep = () => hideLater.stop()
 
 // Ctrl+click (Cmd+click on a Mac) on a path, or on a finding, opens its file, as in an editor's terminal. While the key
 // is held the paths underline, so they read as links.
@@ -132,19 +130,13 @@ function onKey(event: KeyboardEvent) {
 }
 const onKeyUp = (event: KeyboardEvent) => (linking.value = event.ctrlKey || event.metaKey)
 const unlink = () => (linking.value = false)
+useEventListener('keydown', onKey)
+useEventListener('keyup', onKeyUp)
+useEventListener('blur', unlink)
+useEventListener('scroll', closeOnScroll, { capture: true })
 onMounted(() => {
-  window.addEventListener('keydown', onKey)
-  window.addEventListener('keyup', onKeyUp)
-  window.addEventListener('blur', unlink)
-  window.addEventListener('scroll', closeOnScroll, true)
   // The terminal is what the page is about, so it opens first, over the Output tab of the render runner.
   showTab('terminal')
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKey)
-  window.removeEventListener('keyup', onKeyUp)
-  window.removeEventListener('blur', unlink)
-  window.removeEventListener('scroll', closeOnScroll, true)
 })
 function closeOnScroll(event: Event) {
   if (card.value && !(event.target instanceof Node && cardElement.value?.contains(event.target))) hide(true)

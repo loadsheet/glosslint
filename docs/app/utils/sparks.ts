@@ -46,11 +46,13 @@ export class SparkField {
 
   // Read the hero's sides and the canvas's height into the canvas's CSS px.
   clipTo(canvas: HTMLElement) {
+    // doctor-disable-next-line vueuse/prefer-use-scroll-and-element -- a plain class, measured once when a burst starts
     const box = canvas.getBoundingClientRect()
     this.top = 0
     this.bottom = box.height
     const hero = canvas.closest('.glosslint-hero')
     if (!hero) return
+    // doctor-disable-next-line vueuse/prefer-use-scroll-and-element -- a plain class, measured once when a burst starts
     const edges = hero.getBoundingClientRect()
     this.left = edges.left - box.left
     this.right = edges.right - box.left

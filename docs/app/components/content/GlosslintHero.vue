@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useElementBounding, useEventListener, usePreferredReducedMotion, useRafFn, useTimeoutFn, useWindowSize } from '@vueuse/core'
+
 // `::glosslint-hero`: the headline and the pitch, a prompt for agents and an install line for people, and the ways in,
 // beside the neon sign that says what glosslint does.
 //
@@ -75,7 +77,10 @@ const fallenBody = ref<HTMLElement>()
 const liveWire = ref<{ focus: () => void }>()
 const nailButtons = reactive<Partial<Record<Side, HTMLButtonElement>>>({})
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const motion = usePreferredReducedMotion()
+const prefersReducedMotion = () => motion.value === 'reduce'
+const { width: windowWidth, height: windowHeight } = useWindowSize()
+const wallBox = useElementBounding(wall)
 
 // A point on the board, turned with it about the nail it hangs from.
 function onBoard([x, y]: [number, number]): [number, number] {
@@ -106,8 +111,10 @@ function loosen(side: Side) {
   finishDrive(side)
   turns[side]++
   // The last turn shows before the nail lets go.
-  if (turns[side] >= turnsToDrop) setTimeout(() => drop(side), prefersReducedMotion() ? 0 : 200)
+  if (turns[side] >= turnsToDrop) dropTimers[side].start()
 }
+
+const dropTimers = Object.fromEntries(sides.map(side => [side, useTimeoutFn(() => drop(side), () => prefersReducedMotion() ? 0 : 200, { immediate: false })])) as Record<Side, ReturnType<typeof useTimeoutFn>>
 
 const falling = ref<{ id: number, x: number, y: number, size: number, slot: number }[]>([])
 let fallingId = 0
@@ -115,6 +122,7 @@ let fallingId = 0
 async function drop(side: Side) {
   const button = nailButtons[side]
   if (!button || out[side]) return
+  // doctor-disable-next-line vueuse/prefer-use-scroll-and-element -- one read of the nail that falls, at the moment it falls
   const rect = button.getBoundingClientRect()
   falling.value.push({ id: fallingId++, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, size: rect.width, slot: nails[side].slot - turns[side] * degreesPerTurn })
   out[side] = true
@@ -144,8 +152,7 @@ function startNailFall(el: Element | null, nail: { id: number, y: number }) {
     el.animate([{ opacity: 1 }, { opacity: 0, translate: '0 12px' }], { duration: 160, easing: 'ease-in' }).onfinish = done
     return
   }
-  // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- runs from a nail's ref callback, which SSR never calls
-  const distance = window.innerHeight - nail.y + 60
+  const distance = windowHeight.value - nail.y + 60
   const drift = (Math.random() - 0.5) * 60
   el.animate([
     { translate: '0 0', rotate: '0deg', easing: 'cubic-bezier(.3,.9,.6,1)' },
@@ -154,26 +161,28 @@ function startNailFall(el: Element | null, nail: { id: number, y: number }) {
   ], { duration: Math.min(1200, 420 + Math.sqrt(distance) * 18) }).onfinish = done
 }
 
-let frame = 0
-
 // A damped swing from where the sign is to where it settles. Under reduced motion it is just there.
+const swinging = { from: 0, target: 0, started: 0 }
+const swingLoop = useRafFn(({ timestamp }) => {
+  const { from, target, started } = swinging
+  const t = (timestamp - started) / 1000
+  const damping = 2.4
+  const omega = 2 * Math.PI * 0.85
+  if (t >= 3) {
+    angle.value = target
+    return swingLoop.pause()
+  }
+  angle.value = target + (from - target) * Math.exp(-damping * t) * (Math.cos(omega * t) + damping / omega * Math.sin(omega * t))
+}, { immediate: false })
+
 function swing(target: number) {
-  cancelAnimationFrame(frame)
+  swingLoop.pause()
   if (prefersReducedMotion()) {
     angle.value = target
     return
   }
-  const from = angle.value
-  const started = performance.now()
-  const damping = 2.4
-  const omega = 2 * Math.PI * 0.85
-  const step = (now: number) => {
-    const t = (now - started) / 1000
-    angle.value = target + (from - target) * Math.exp(-damping * t) * (Math.cos(omega * t) + damping / omega * Math.sin(omega * t))
-    if (t < 3) frame = requestAnimationFrame(step)
-    else angle.value = target
-  }
-  frame = requestAnimationFrame(step)
+  Object.assign(swinging, { from: angle.value, target, started: performance.now() })
+  swingLoop.resume()
 }
 
 // ---- The fallen sign: over the page, at the bottom edge of the window, and free to pick up and throw. ----
@@ -187,6 +196,7 @@ const fallenPosition = ref({ x: 0, y: 0 })
 const landing = ref(false)
 
 const centre = (el: Element) => {
+  // doctor-disable-next-line vueuse/prefer-use-scroll-and-element -- one read per nail hole, each frame of a drag
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
@@ -204,8 +214,7 @@ function hangMagnet() {
 
 const throwable = useThrowable(fallenSign, {
   position: fallenPosition,
-  // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- read only while the sign is dragged
-  bounds: () => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }),
+  bounds: () => ({ left: 0, top: 0, right: windowWidth.value, bottom: windowHeight.value }),
   reducedMotion: prefersReducedMotion,
   magnet: hangMagnet,
   onLatch: () => hangBack(),
@@ -235,14 +244,15 @@ watch(fallenPosition, () => {
 watch(throwable.dragging, held => held || (reach.value = 'far'))
 
 async function fall() {
-  cancelAnimationFrame(frame)
-  const rect = wall.value!.getBoundingClientRect()
+  swingLoop.pause()
+  wallBox.update()
+  const rect = { left: wallBox.left.value, top: wallBox.top.value, width: wallBox.width.value }
   const width = rect.width * 760 / 800
   const height = 400 * width / 760
-  const left = Math.max(0, Math.min(rect.left, window.innerWidth - width - 8))
+  const left = Math.max(0, Math.min(rect.left, windowWidth.value - width - 8))
   snapFrom.value = onBoard(grommetAt)
   fallenWidth.value = width
-  fallenPosition.value = { x: left, y: window.innerHeight - height }
+  fallenPosition.value = { x: left, y: windowHeight.value - height }
   fellLit.value = powered.value
   state.value = 'fallen'
   powered.value = false
@@ -264,7 +274,7 @@ async function fall() {
   const r = angle.value * Math.PI / 180
   const turned = [toNail[0]! * Math.cos(r) - toNail[1]! * Math.sin(r), toNail[0]! * Math.sin(r) + toNail[1]! * Math.cos(r)]
   const x = rect.left - left + toNail[0]! - turned[0]!
-  const y = rect.top - (window.innerHeight - height) + toNail[1]! - turned[1]!
+  const y = rect.top - (windowHeight.value - height) + toNail[1]! - turned[1]!
   const duration = Math.min(1400, Math.max(650, 480 + Math.sqrt(Math.abs(y)) * 22))
   // It hits the floor, squashes flat about its bottom edge, bounces once, stretching as it leaves, and lands again.
   const landed = el.animate([
@@ -299,11 +309,10 @@ async function hangBack(fromKeyboard = false) {
 // brick dust as it seats. Under reduced motion they are just there. A click on a nail finishes its drive. ----
 
 const drive = { duration: 560, stagger: 280, turns: 2, seatAt: 0.72 }
-let driveTimers: ReturnType<typeof setTimeout>[] = []
+const seatTimers = Object.fromEntries(sides.map((side, index) => [side, useTimeoutFn(() => seat(side), index * drive.stagger + drive.duration * drive.seatAt, { immediate: false })])) as Record<Side, ReturnType<typeof useTimeoutFn>>
 
 function driveNailsIn() {
-  driveTimers.forEach(clearTimeout)
-  driveTimers = []
+  for (const side of sides) seatTimers[side].stop()
   if (prefersReducedMotion()) return
   const wallWidth = wall.value?.offsetWidth ?? 800
   const lift = Math.max(18, wallWidth * 0.045)
@@ -329,7 +338,7 @@ function driveNailsIn() {
       { offset: 0.86, rotate: `${base - 5}deg`, easing: 'ease-in-out' },
       { rotate: `${base}deg` },
     ], timing)
-    driveTimers.push(setTimeout(() => seat(side), delay + drive.duration * drive.seatAt))
+    seatTimers[side].start()
   })
 }
 
@@ -345,6 +354,7 @@ function seat(side: Side) {
     { translate: '0 0', rotate: '0deg' },
   ], { duration: 180, easing: 'ease-out' })
   const size = button.offsetWidth
+  // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- seat() runs only from a useTimeoutFn() callback, which VueUse starts on the client
   const puff = document.createElement('span')
   puff.className = 'gl-dust'
   puff.setAttribute('aria-hidden', 'true')
@@ -353,6 +363,7 @@ function seat(side: Side) {
   wall.value.append(puff)
   const motes = 7
   const done = Array.from({ length: motes }, (_, i) => {
+    // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- seat() runs only from a useTimeoutFn() callback, which VueUse starts on the client
     const mote = document.createElement('span')
     puff.append(mote)
     const a = (i / motes) * Math.PI * 2 + Math.random() * 0.6
@@ -415,12 +426,7 @@ function onFallenKey(event: KeyboardEvent) {
 
 // A resize moves the floor, so the sign falls to the new one.
 const onResize = () => fallen.value && throwable.drop()
-onMounted(() => window.addEventListener('resize', onResize, { passive: true }))
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
-  cancelAnimationFrame(frame)
-  driveTimers.forEach(clearTimeout)
-})
+useEventListener('resize', onResize, { passive: true })
 </script>
 
 <template>
