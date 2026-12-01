@@ -71,6 +71,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
   // One frame loop: while held it swings the tilt with the hand; after a release it flies with `flight`.
   let flight: Point | undefined
   const loop = useRafFn(({ delta, timestamp }) => {
+    if (delta <= 0) return
     const dt = Math.min(1 / 30, delta / 1000)
     if (flight) flyStep(flight, dt)
     else stepTilt(velocity(timestamp).x, dt)

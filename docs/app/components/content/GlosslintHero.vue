@@ -107,7 +107,7 @@ const boardStyle = computed(() => pivot.value && {
 })
 
 function loosen(side: Side) {
-  if (out[side] || fallen.value) return
+  if (out[side] || fallen.value || dropTimers[side].isPending.value) return
   finishDrive(side)
   turns[side]++
   // The last turn shows before the nail lets go.

@@ -2,7 +2,7 @@
 // The Terminal tab of /playground: buttons that run the commands on the workspace files, their output, and on a
 // finding a hover card with its quick fixes, as VS Code shows a TypeScript error.
 import { useWorkspace } from '@vite-hub/ui/workspace'
-import { useEventListener, useTimeoutFn, useWindowSize, watchDebounced } from '@vueuse/core'
+import { useEventListener, useTimeoutFn, useWindowSize } from '@vueuse/core'
 import { doctor, fixAll, lint } from '~/playground/commands'
 import { applies, applyEdits, type CommandOutput, type OutputLine, type PlaygroundFinding, type QuickFix } from '~/playground/findings'
 
@@ -35,9 +35,10 @@ async function run(action: Action, options: { keepNote?: boolean } = {}) {
 }
 
 // The output follows the files, as a linter in watch mode does: an edit or a fix runs the last command again.
-watchDebounced(files, () => {
+const refreshOutput = useTimeoutFn(() => {
   if (last.value) void run(last.value, { keepNote: true })
-}, { debounce: 250 })
+}, 250, { immediate: false })
+watch(files, () => refreshOutput.start())
 
 async function write(changed: Record<string, string>) {
   for (const [path, text] of Object.entries(changed)) await setFile(path, text)
