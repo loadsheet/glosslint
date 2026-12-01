@@ -19,6 +19,7 @@
 // - Returns `dragging`, `moving` (held, or flying after a throw), `clamp()` and `drop()`.
 
 import type { Ref } from 'vue'
+import { useEventListener, useRafFn } from '@vueuse/core'
 
 export interface Point { x: number, y: number }
 export interface Bounds { left: number, top: number, right: number, bottom: number }
@@ -65,9 +66,16 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
   let pointerId: number | undefined
   let offset: Point = { x: 0, y: 0 }
   let samples: { x: number, y: number, t: number }[] = []
-  let frame = 0
   let tilt = 0
   let spin = 0
+  // One frame loop: while held it swings the tilt with the hand; after a release it flies with `flight`.
+  let flight: Point | undefined
+  const loop = useRafFn(({ delta, timestamp }) => {
+    if (delta <= 0) return
+    const dt = Math.min(1 / 30, delta / 1000)
+    if (flight) flyStep(flight, dt)
+    else stepTilt(velocity(timestamp).x, dt)
+  }, { immediate: false })
 
   watchEffect(() => {
     const el = target.value
@@ -102,7 +110,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
   }
 
   function rest() {
-    cancelAnimationFrame(frame)
+    loop.pause()
     setTilt(0)
     spin = 0
     if (moving.value && !dragging.value) {
@@ -121,7 +129,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
   function latched() {
     const magnet = options.magnet?.()
     if (!magnet || Math.hypot(magnet.anchor.x - magnet.target.x, magnet.anchor.y - magnet.target.y) > magnet.radius) return false
-    cancelAnimationFrame(frame)
+    loop.pause()
     setTilt(0)
     spin = 0
     moving.value = false
@@ -131,7 +139,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
 
   function onDown(event: PointerEvent) {
     if (event.button !== 0 || pointerId !== undefined) return
-    cancelAnimationFrame(frame)
+    loop.pause()
     options.onGrab?.()
     const el = target.value!
     el.setPointerCapture(event.pointerId)
@@ -168,21 +176,15 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
 
   // While held, the sign swings with the hand.
   function hold() {
-    let last = performance.now()
-    const step = (now: number) => {
-      const dt = Math.min(1 / 30, (now - last) / 1000)
-      last = now
-      stepTilt(velocity(now).x, dt)
-      frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
+    flight = undefined
+    loop.resume()
   }
 
   function onUp(event: PointerEvent) {
     if (event.pointerId !== pointerId) return
     pointerId = undefined
     dragging.value = false
-    cancelAnimationFrame(frame)
+    loop.pause()
     if (latched()) return
     if (options.reducedMotion?.()) {
       clamp()
@@ -195,51 +197,49 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
   // Free fall from where it is: thrown with `v`, pulled down, bounced off the sides, top and floor, slid to a stop.
   function fly(v: Point) {
     moving.value = true
-    let last = performance.now()
-    const step = (now: number) => {
-      const dt = Math.min(1 / 30, (now - last) / 1000)
-      last = now
-      const { minX, maxX, minY, maxY } = limits()
-      let { x, y } = position.value
-      v.y += gravity * dt
-      x += v.x * dt
-      y += v.y * dt
-      if (x < minX || x > maxX) {
-        x = Math.min(maxX, Math.max(minX, x))
-        v.x = -v.x * wallBounce
-        spin -= v.x * 0.02
-      }
-      if (y < minY) {
-        y = minY
-        v.y = -v.y * wallBounce
-      }
-      const onFloor = y >= maxY
-      if (onFloor) {
-        y = maxY
-        if (v.y > minBounce) {
-          options.onImpact?.(v.y)
-          v.y = -v.y * floorBounce
-          // A sideways throw landing tips the sign, so it rocks a little as it lands.
-          spin += v.x * 0.01
-        }
-        else {
-          v.y = 0
-        }
-      }
-      const keep = Math.exp(-(onFloor ? floorFriction : airDrag) * dt)
-      v.x *= keep
-      position.value = { x, y }
-      stepTilt(onFloor ? 0 : v.x, dt)
-      if (onFloor && v.y === 0 && Math.abs(v.x) < minSpeed && Math.abs(tilt) < 0.2 && Math.abs(spin) < 2) return rest()
-      frame = requestAnimationFrame(step)
+    flight = v
+    loop.resume()
+  }
+
+  function flyStep(v: Point, dt: number) {
+    const { minX, maxX, minY, maxY } = limits()
+    let { x, y } = position.value
+    v.y += gravity * dt
+    x += v.x * dt
+    y += v.y * dt
+    if (x < minX || x > maxX) {
+      x = Math.min(maxX, Math.max(minX, x))
+      v.x = -v.x * wallBounce
+      spin -= v.x * 0.02
     }
-    frame = requestAnimationFrame(step)
+    if (y < minY) {
+      y = minY
+      v.y = -v.y * wallBounce
+    }
+    const onFloor = y >= maxY
+    if (onFloor) {
+      y = maxY
+      if (v.y > minBounce) {
+        options.onImpact?.(v.y)
+        v.y = -v.y * floorBounce
+        // A sideways throw landing tips the sign, so it rocks a little as it lands.
+        spin += v.x * 0.01
+      }
+      else {
+        v.y = 0
+      }
+    }
+    const keep = Math.exp(-(onFloor ? floorFriction : airDrag) * dt)
+    v.x *= keep
+    position.value = { x, y }
+    stepTilt(onFloor ? 0 : v.x, dt)
+    if (onFloor && v.y === 0 && Math.abs(v.x) < minSpeed && Math.abs(tilt) < 0.2 && Math.abs(spin) < 2) return rest()
   }
 
   // Let it fall from where it is, as if let go without a throw.
   function drop() {
     if (dragging.value) return
-    cancelAnimationFrame(frame)
+    loop.pause()
     clamp()
     if (options.reducedMotion?.()) {
       position.value = { ...position.value, y: limits().maxY }
@@ -248,21 +248,18 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     fly({ x: 0, y: 0 })
   }
 
-  const listeners = [['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onUp]] as const
-  watch(target, (el, old) => {
-    for (const [type, handler] of listeners) old?.removeEventListener(type, handler as EventListener)
-    for (const [type, handler] of listeners) el?.addEventListener(type, handler as EventListener)
-    if (!el) {
-      cancelAnimationFrame(frame)
-      pointerId = undefined
-      dragging.value = false
-      moving.value = false
-      tilt = 0
-      spin = 0
-    }
+  useEventListener(target, 'pointerdown', onDown)
+  useEventListener(target, 'pointermove', onMove)
+  useEventListener(target, ['pointerup', 'pointercancel'], onUp)
+  watch(target, (el) => {
+    if (el) return
+    loop.pause()
+    pointerId = undefined
+    dragging.value = false
+    moving.value = false
+    tilt = 0
+    spin = 0
   })
-
-  onBeforeUnmount(() => cancelAnimationFrame(frame))
 
   return { dragging, moving, clamp, drop }
 }

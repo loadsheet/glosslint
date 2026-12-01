@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDevicePixelRatio, useDocumentVisibility, useElementBounding, useElementVisibility, usePreferredReducedMotion, useRafFn } from '@vueuse/core'
+
 // The cable stub left in the outlet after the hero's sign falls and tears its cable out: a short rope that hangs from
 // the plug, sways, and now and then sparks at its torn end. Drag the end, or press Enter on it, to plug it back in.
 //
@@ -42,7 +44,14 @@ const sparkCanvas = ref<HTMLCanvasElement>()
 const end = ref<HTMLButtonElement>()
 const box = ref<HTMLElement>()
 const state = ref<'live' | 'held'>('live')
-const wallSize = ref({ width: 0, height: 0 })
+const { width: wallWidth, height: wallHeight } = useElementBounding(root)
+const wallSize = computed(() => ({ width: wallWidth.value, height: wallHeight.value }))
+const wireBox = useElementBounding(wire)
+const { pixelRatio } = useDevicePixelRatio()
+const colorMode = useColorMode()
+const motion = usePreferredReducedMotion()
+const visibility = useDocumentVisibility()
+const onScreen = useElementVisibility(box)
 
 // Room around the plug for the stub and its sparks, in CSS px.
 const pad = 120
@@ -241,7 +250,7 @@ function measured() {
 // ---- Drawing ----
 
 function fit(canvas: HTMLCanvasElement) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const dpr = Math.min(2, pixelRatio.value || 1)
   const px = Math.round(size.value * dpr)
   if (canvas.width !== px) {
     canvas.width = px
@@ -252,7 +261,7 @@ function fit(canvas: HTMLCanvasElement) {
   return ctx
 }
 
-const isDark = () => document.documentElement.classList.contains('dark')
+const isDark = () => colorMode.value === 'dark'
 
 // The copper inside the torn end: two conductors, each splayed into loose strands. Fixed per mount so they don't jitter.
 const strands = Array.from({ length: 9 }, (_, i) => ({
@@ -652,16 +661,11 @@ function drawSparks(dt: number, t: number) {
 
 // ---- The loop: it runs only while the stub is on screen and the tab is visible. ----
 
-let frame = 0
-let last = 0
-let running = false
-let onScreen = true
 let snapped = false
 
-function tick(now: number) {
+function tick(now: number, elapsed: number) {
   const t = now / 1000
-  const dt = Math.min(1 / 30, (now - last) / 1000)
-  last = now
+  const dt = Math.min(1 / 30, elapsed / 1000)
   step(dt, t)
   heat = Math.max(0, heat - dt * 1.3)
   breath += dt * 1.4
@@ -675,22 +679,16 @@ function tick(now: number) {
   if (aftershock && t >= aftershock) crackle()
   drawSparks(dt, t)
   draw()
-  frame = requestAnimationFrame(tick)
 }
+
+const loop = useRafFn(({ timestamp, delta }) => tick(timestamp, delta), { immediate: false })
 
 function start() {
-  if (running || reduced || !onScreen || document.hidden) return
-  running = true
-  last = performance.now()
-  frame = requestAnimationFrame(tick)
+  if (reduced || !onScreen.value || visibility.value === 'hidden') return
+  loop.resume()
 }
 
-function stop() {
-  running = false
-  cancelAnimationFrame(frame)
-}
-
-const onVisibility = () => document.hidden ? stop() : start()
+watch([onScreen, visibility], () => onScreen.value && visibility.value === 'visible' ? start() : loop.pause())
 
 // Under reduced motion the rope settles at once and is drawn once: a still, frayed stub, no sparks.
 function settle() {
@@ -699,35 +697,11 @@ function settle() {
   draw()
 }
 
-function measure() {
-  const rect = root.value!.getBoundingClientRect()
-  wallSize.value = { width: rect.width, height: rect.height }
-}
-
-let observer: ResizeObserver | undefined
-let seen: IntersectionObserver | undefined
-
 onMounted(() => {
-  reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  measure()
+  reduced = motion.value === 'reduce'
   init()
-  observer = new ResizeObserver(measure)
-  observer.observe(root.value!)
   if (reduced) return settle()
-  seen = new IntersectionObserver(([entry]) => {
-    onScreen = !!entry?.isIntersecting
-    onScreen ? start() : stop()
-  })
-  seen.observe(box.value!)
-  document.addEventListener('visibilitychange', onVisibility)
   start()
-})
-
-onBeforeUnmount(() => {
-  stop()
-  observer?.disconnect()
-  seen?.disconnect()
-  document.removeEventListener('visibilitychange', onVisibility)
 })
 
 // ---- The end in a hand ----
@@ -735,13 +709,13 @@ onBeforeUnmount(() => {
 let pointerId: number | undefined
 
 function pointAt(event: PointerEvent) {
-  const rect = wire.value!.getBoundingClientRect()
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  return { x: event.clientX - wireBox.left.value, y: event.clientY - wireBox.top.value }
 }
 
 function onDown(event: PointerEvent) {
   if (event.button !== 0 || pointerId !== undefined) return
   end.value!.setPointerCapture(event.pointerId)
+  wireBox.update()
   pointerId = event.pointerId
   state.value = 'held'
   const tip = knots[count - 1]!
@@ -765,8 +739,7 @@ function onUp(event: PointerEvent) {
   state.value = 'live'
   if (reduced) settle()
   if (!at || event.type === 'pointercancel') return
-  const rect = wire.value!.getBoundingClientRect()
-  emit('release', { x: rect.left + at.x, y: rect.top + at.y })
+  emit('release', { x: wireBox.left.value + at.x, y: wireBox.top.value + at.y })
 }
 
 // A click from Enter or Space has no pointer behind it (`detail` is 0); a click after a drag is ignored.

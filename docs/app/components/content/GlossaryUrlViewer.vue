@@ -6,7 +6,7 @@
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
 // doctor-disable-next-line vueuse/no-nuxt-auto-import-collision -- aliased to useWebStorage, so it can't shadow an auto-import
-import { computedAsync, type StorageLike, unrefElement, useClipboard, useEventListener, useStorage as useWebStorage } from '@vueuse/core'
+import { computedAsync, type StorageLike, unrefElement, useClipboard, useEventListener, useMediaQuery, useStorage as useWebStorage, useTimeoutFn } from '@vueuse/core'
 import { pack, unpack } from '~/glossary-viewer/share'
 import { type MessageItem, readGitHubFile, type Resolved, resolveSource, type SourceMessage } from '~/glossary-viewer/source'
 
@@ -34,6 +34,8 @@ const pasted = ref(false)
 const nowhere: StorageLike = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
 function tabStorage(): StorageLike {
   try {
+    // useSessionStorage() reads window.sessionStorage without a guard, and that read throws where site data is blocked.
+    // doctor-disable-next-line vueuse/prefer-use-storage -- the guarded read hands the storage to useStorage() below
     return import.meta.client ? window.sessionStorage : nowhere
   }
   catch {
@@ -125,16 +127,20 @@ function address(query: { repo?: string, url?: string }) {
 }
 
 // A slow answer dims the page after 200ms; a fast one never flickers.
+let slowRun = 0
+const slow = useTimeoutFn(() => slowRun === runs && (busy.value = true), 200, { immediate: false })
 async function run(read: () => Promise<Resolved>) {
-  const current = ++runs
-  const slow = setTimeout(() => current === runs && (busy.value = true), 200)
+  const current = slowRun = ++runs
+  slow.start()
   try {
     const result = await read()
     if (current === runs) show(result)
   }
   finally {
-    clearTimeout(slow)
-    if (current === runs) busy.value = false
+    if (current === runs) {
+      slow.stop()
+      busy.value = false
+    }
   }
 }
 
@@ -168,9 +174,11 @@ function openText(text: string) {
 
 // Pasting is the whole gesture: a link loads without Enter, and a file opens as it is. The field would join a
 // file's lines into one, so the paste never reaches it.
+// A pasted link reaches the field after the paste event, so it opens on the next task.
+const openSoon = useTimeoutFn(open, 0, { immediate: false })
 function onPaste(event: ClipboardEvent) {
   const text = event.clipboardData?.getData('text/plain') ?? ''
-  if (!isFile(text)) return void setTimeout(open)
+  if (!isFile(text)) return void openSoon.start()
   event.preventDefault()
   openText(text)
 }
@@ -233,13 +241,14 @@ function follow(value: string) {
 }
 
 // With a mouse, the centred field takes focus; on touch the keyboard would cover the page.
+const finePointer = useMediaQuery('(pointer: fine)')
 function focusHero() {
-  if (hero.value && matchMedia('(pointer: fine)').matches) input.value?.focus({ preventScroll: true })
+  if (hero.value && finePointer.value) input.value?.focus({ preventScroll: true })
 }
 
 onMounted(() => {
   // A shared link skips the first `follow('')`, which would clear the glossary kept in the tab before the link opens.
-  const packed = sharedIn(location.hash)
+  const packed = sharedIn(route.hash)
   if (kept.value && !queried() && !packed) openText(kept.value)
   watch(queried, follow, { immediate: !packed })
   if (packed) void openShared(packed)

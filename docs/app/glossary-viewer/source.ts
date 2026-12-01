@@ -92,11 +92,16 @@ const notFound = (owner: string, repo: string): Resolved => ({
   },
 })
 
+// A failed answer comes back with its status instead of throwing, and nothing is retried: a 403 or 429 from GitHub
+// means its hourly limit is used up.
+const answer = { ignoreResponseError: true, retry: 0 } as const
+const readText = (url: string) => $fetch.raw<string>(url, { ...answer, responseType: 'text' })
+
 export async function readGitHubFile(file: GitHubFile): Promise<Resolved> {
-  const response = await fetch(`${RAW}/${file.owner}/${file.repo}/${file.ref}/${file.path}`)
+  const response = await readText(`${RAW}/${file.owner}/${file.repo}/${file.ref}/${file.path}`)
   if (response.status === 404) return notFound(file.owner, file.repo)
   if (!response.ok) return { message: { title: `GitHub answered ${response.status}` } }
-  return { text: await response.text(), source: gitHubSource(file) }
+  return { text: response._data ?? '', source: gitHubSource(file) }
 }
 
 // The file paths in a GitHub git tree response. Entries without a string path are left out.
@@ -108,14 +113,14 @@ function treePaths(body: unknown): string[] {
 
 async function readGitHubFolder({ owner, repo, ref, dir }: GitHubFolder): Promise<Resolved> {
   const path = `${dir ? `${dir}/` : ''}${GLOSSARY}`
-  const response = await fetch(`${RAW}/${owner}/${repo}/${ref}/${path}`)
-  if (response.ok) return { text: await response.text(), source: gitHubSource({ owner, repo, ref, path }) }
+  const response = await readText(`${RAW}/${owner}/${repo}/${ref}/${path}`)
+  if (response.ok) return { text: response._data ?? '', source: gitHubSource({ owner, repo, ref, path }) }
 
-  const tree = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/${ref}?recursive=1`)
+  const tree = await $fetch.raw<unknown>(`https://api.github.com/repos/${owner}/${repo}/git/trees/${ref}?recursive=1`, answer)
   if (tree.status === 403 || tree.status === 429)
     return { message: { title: 'GitHub’s hourly limit is used up', detail: 'Paste the file’s link instead of the repo.' } }
   if (!tree.ok) return notFound(owner, repo)
-  const all = treePaths(await tree.json()).filter(found => found.endsWith(GLOSSARY) && (!dir || found.startsWith(`${dir}/`)))
+  const all = treePaths(tree._data).filter(found => found.endsWith(GLOSSARY) && (!dir || found.startsWith(`${dir}/`)))
   const kept = all.filter(found => !SKIP.test(found))
   const paths = (kept.length ? kept : all).sort()
   if (!paths.length) return { message: { title: `No ${GLOSSARY} in ${owner}/${repo}`, detail: 'Paste the file’s link if it has another name.' } }
@@ -134,15 +139,15 @@ async function readGitHubFolder({ owner, repo, ref, dir }: GitHubFolder): Promis
 
 async function readUrl(url: string): Promise<Resolved> {
   const host = new URL(url).hostname
-  let response: Response
+  let response: Awaited<ReturnType<typeof readText>>
   try {
-    response = await fetch(url)
+    response = await readText(url)
   }
   catch {
     return { message: { title: `Can’t read ${host} from the browser`, detail: 'The server has to allow it (CORS). Files on GitHub work.' } }
   }
   if (!response.ok) return { message: { title: `${host} answered ${response.status}` } }
-  const text = await response.text()
+  const text = response._data ?? ''
   if (response.headers.get('content-type')?.includes('html') || /^\s*<(?:!doctype|html)/i.test(text))
     return { message: { title: 'That’s a web page, not a Markdown file', detail: 'Paste the raw file’s link.' } }
   return { text, source: { label: host, href: url } }
