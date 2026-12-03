@@ -1,5 +1,5 @@
 // The glossary format without a file system, so a browser can read a glossary too. `glossary.ts` adds the file.
-import { defineCorpus, distance, nearest } from "./corpus.ts";
+import { defineCorpus, distance, nearest, quoteList } from "./corpus.ts";
 import inclusive from "./presets/inclusive.ts";
 import tech from "./presets/tech.ts";
 import { literalTarget, testCorpus } from "./tools.ts";
@@ -336,13 +336,6 @@ const textOf = (node: FieldNode): string =>
     .map((line) => line.trim())
     .filter(Boolean)
     .join(" ");
-
-function quoteList(values: readonly string[]): string {
-  const quoted = values.map((value) => `"${value}"`);
-  return quoted.length > 1
-    ? `${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}`
-    : (quoted[0] ?? "");
-}
 
 class Reader {
   readonly problems: GlossaryProblem[] = [];
