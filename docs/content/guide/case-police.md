@@ -9,7 +9,7 @@ glosslint builds its `tech` preset from [case-police](https://github.com/antfu/c
 
 ## Coverage and parity
 
-[`scripts/tech.ts`](https://github.com/words-with-agents/glosslint/blob/main/scripts/tech.ts) reads all 5 case-police dictionaries (488 entries: 309 `softwares`, 118 `abbreviates`, 30 `brands`, 18 `general`, 13 `products`) and outputs 477 keys plus 7 allowed joined spellings, each with `case: "exact"` and `skip: ["lower", "upper"]`.
+[`test/presets-data.test.ts`](https://github.com/words-with-agents/glosslint/blob/main/test/presets-data.test.ts) reads all 5 case-police dictionaries (488 entries: 309 `softwares`, 118 `abbreviates`, 30 `brands`, 18 `general`, 13 `products`) and outputs 477 keys plus 7 allowed joined spellings, each with `case: "exact"` and `skip: ["lower", "upper"]`.
 
 [`test/tech-parity.test.ts`](https://github.com/words-with-agents/glosslint/blob/main/test/tech-parity.test.ts) tests all 488 entries in 4 forms (Capitalised, lower, UPPER, canonical: 1,952 cases). 1,945 match case-police verbatim. The 7 differences are joined spellings placed in `allow` alongside their spaced terms (`Antdesign` stays as written, while `Ant design` still becomes `Ant Design`):
 
