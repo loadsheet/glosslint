@@ -78,7 +78,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function quoteList(values: readonly string[]): string {
+export function quoteList(values: readonly string[]): string {
   const quoted = values.map((value) => `"${value}"`);
   return quoted.length > 1
     ? `${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}`
