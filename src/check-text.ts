@@ -71,11 +71,11 @@ function maskMarkdownParts(
     if (fence !== undefined) {
       if (
         marker &&
-        !match![2] &&
+        !match[2] &&
         depth === fence.depth &&
         marker[0] === fence.marker[0] &&
         marker.length >= fence.marker.length &&
-        match![4]!.trim() === ""
+        match[4]!.trim() === ""
       )
         fence = undefined;
       lines[index] = blank(line);

@@ -1,15 +1,49 @@
 import type { Rule } from "eslint";
 import { type Classified, classify } from "../kind.ts";
 import type { Finding, KindOf, KindSite, TextKind } from "../types.ts";
-import { isCodeShape } from "../words.ts";
+import { escapeRegExp, isCodeShape } from "../words.ts";
+import { isRecord } from "../corpus.ts";
 import { identityMap, jsMap, yamlDoubleMap, yamlSingleMap } from "./offsets.ts";
 
-/** An AST node from any of the parsers: ESTree, vue-eslint-parser's template, yaml-eslint-parser or jsonc-eslint-parser. */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type Node = { type: string; range: [number, number]; parent?: Node | null } & Record<
-  string,
-  any
->;
+/**
+ * An AST node from any of the parsers: ESTree, vue-eslint-parser's template, yaml-eslint-parser or
+ * jsonc-eslint-parser. No one type covers them, so other fields are read through `nodeAt`, `nodesAt` and `stringAt`.
+ */
+export interface Node {
+  type: string;
+  range: [number, number];
+  parent?: Node | null;
+  [field: string]: unknown;
+}
+
+export function isNode(value: unknown): value is Node {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "type" in value &&
+    typeof value.type === "string" &&
+    "range" in value &&
+    Array.isArray(value.range)
+  );
+}
+
+/** The node in `field`, when it holds one. */
+export function nodeAt(node: Node, field: string): Node | undefined {
+  const value = node[field];
+  return isNode(value) ? value : undefined;
+}
+
+/** The nodes in the list in `field`; holes, such as those of `[, b] = list`, are left out. */
+export function nodesAt(node: Node, field: string): Node[] {
+  const value = node[field];
+  return Array.isArray(value) ? value.filter(isNode) : [];
+}
+
+/** The string in `field`, when it holds one. */
+export function stringAt(node: Node, field: string): string | undefined {
+  const value = node[field];
+  return typeof value === "string" ? value : undefined;
+}
 
 /** A piece of text to check, and how to find its findings in the source. */
 export interface Site {
@@ -95,16 +129,17 @@ export function isSkippedAttribute(name: string | undefined): boolean {
 
 function nameOf(node: Node | null | undefined): string | undefined {
   if (!node) return undefined;
-  if (node.type === "Identifier" || node.type === "PrivateIdentifier") return node.name as string;
-  if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  if (node.type === "MemberExpression" && !node.computed) return nameOf(node.property);
+  if (node.type === "Identifier" || node.type === "PrivateIdentifier")
+    return stringAt(node, "name");
+  if (node.type === "Literal") return stringAt(node, "value");
+  if (node.type === "MemberExpression" && !node.computed) return nameOf(nodeAt(node, "property"));
   return undefined;
 }
 
 function calleeName(node: Node): string | undefined {
-  const callee = node.callee as Node;
-  if (callee.type === "Identifier") return callee.name as string;
-  if (callee.type === "MemberExpression") return nameOf(callee.property);
+  const callee = nodeAt(node, "callee");
+  if (callee?.type === "Identifier") return stringAt(callee, "name");
+  if (callee?.type === "MemberExpression") return nameOf(nodeAt(callee, "property"));
   return undefined;
 }
 
@@ -116,11 +151,12 @@ function matchesCallee(name: string, patterns: readonly string[]): boolean {
 
 /** The attribute or directive argument name of a Vue attribute. */
 export function attributeName(attribute: Node): string | undefined {
-  const key = attribute.key as Node;
-  if (!attribute.directive) return (key.rawName ?? key.name) as string;
-  const argument = key.argument as Node | null;
+  const key = nodeAt(attribute, "key");
+  if (!key) return undefined;
+  if (!attribute.directive) return stringAt(key, "rawName") ?? stringAt(key, "name");
+  const argument = nodeAt(key, "argument");
   return argument?.type === "VIdentifier"
-    ? ((argument.rawName ?? argument.name) as string)
+    ? (stringAt(argument, "rawName") ?? stringAt(argument, "name"))
     : undefined;
 }
 
@@ -164,12 +200,12 @@ export function isSkippedString(node: Node, ignoreCallees: readonly string[]): b
     case "MemberExpression":
       return parent.property === child;
     case "BinaryExpression":
-      return COMPARISONS.has(parent.operator as string);
+      return COMPARISONS.has(stringAt(parent, "operator") ?? "");
     case "SwitchCase":
       return parent.test === child;
     case "CallExpression":
     case "NewExpression": {
-      if ((parent.arguments as Node[])[0] !== child) return false;
+      if (nodesAt(parent, "arguments")[0] !== child) return false;
       const name = calleeName(parent);
       return (
         name !== undefined && (ALWAYS_IGNORED.includes(name) || matchesCallee(name, ignoreCallees))
@@ -180,7 +216,7 @@ export function isSkippedString(node: Node, ignoreCallees: readonly string[]): b
 }
 
 function isTextKey(node: Node): boolean {
-  return node.type === "Literal" && typeof node.value === "string" && /\s/.test(node.value);
+  return node.type === "Literal" && /\s/.test(stringAt(node, "value") ?? "");
 }
 
 /** Decides the kind of a string from what the site builder knows about it. */
@@ -199,12 +235,12 @@ export function stringName(node: Node): string | undefined {
   switch (parent.type) {
     case "Property":
     case "PropertyDefinition":
-      return parent.value === child ? nameOf(parent.key) : undefined;
+      return parent.value === child ? nameOf(nodeAt(parent, "key")) : undefined;
     case "VariableDeclarator":
-      return nameOf(parent.id);
+      return nameOf(nodeAt(parent, "id"));
     case "AssignmentExpression":
     case "AssignmentPattern":
-      return nameOf(parent.left);
+      return nameOf(nodeAt(parent, "left"));
     case "VExpressionContainer": {
       const holder = parent.parent;
       if (holder?.type === "VAttribute") return attributeName(holder);
@@ -243,10 +279,11 @@ export function esSites(
   if (inTemplate && isSkippedAttribute(attributeNameOf(node))) return [];
   const name = stringName(node);
   if (node.type === "Literal") {
-    const text = node.value as string;
-    if (isCodeShape(text)) return [];
-    const raw = (node.raw as string).slice(1, -1);
-    const quote = (node.raw as string)[0]!;
+    const text = stringAt(node, "value");
+    const literal = stringAt(node, "raw");
+    if (text === undefined || literal === undefined || isCodeShape(text)) return [];
+    const raw = literal.slice(1, -1);
+    const quote = literal.charAt(0);
     // A quoted text key is reported, but renaming it would break every reader of that key.
     const isKey = node.parent?.type === "Property" && node.parent.key === node;
     return [
@@ -260,8 +297,11 @@ export function esSites(
       },
     ];
   }
-  const quasis = node.quasis as Node[];
-  const cookedOf = (quasi: Node) => (quasi.value as { cooked: string | null }).cooked;
+  const quasis = nodesAt(node, "quasis");
+  const cookedOf = (quasi: Node) => {
+    const { value } = quasi;
+    return isRecord(value) && typeof value.cooked === "string" ? value.cooked : null;
+  };
   // A template is code when its text, read without the expressions, is: `item-${id}`.
   if (isCodeShape(quasis.map((quasi) => cookedOf(quasi) ?? "").join(""))) return [];
   // Every part of a template is the same kind of text: the kind of the whole, with each expression as a word.
@@ -272,8 +312,8 @@ export function esSites(
   const sites: Site[] = [];
   for (const quasi of quasis) {
     const cooked = cookedOf(quasi);
-    const raw = (quasi.value as { raw: string }).raw;
-    if (cooked === null || cooked.trim() === "") continue;
+    const raw = isRecord(quasi.value) ? quasi.value.raw : undefined;
+    if (cooked === null || cooked.trim() === "" || typeof raw !== "string") continue;
     const base = quasi.range[0] + 1;
     const exact = source.slice(base, base + raw.length) === raw;
     sites.push({
@@ -298,22 +338,24 @@ function attributeNameOf(node: Node): string | undefined {
 function elementName(node: Node): string | undefined {
   const element = node.parent;
   if (element?.type !== "VElement") return undefined;
-  const tag = String(element.rawName ?? element.name ?? "");
+  const tag = stringAt(element, "rawName") ?? stringAt(element, "name") ?? "";
   if (tag !== "template") return tag;
-  const attributes = ((element.startTag as Node | undefined)?.attributes ?? []) as Node[];
-  for (const attribute of attributes) {
-    const key = attribute.key as Node | undefined;
-    if (!attribute.directive || (key?.name as Node | undefined)?.name !== "slot") continue;
-    const argument = key?.argument as Node | null | undefined;
-    if (argument?.type === "VIdentifier") return String(argument.rawName ?? argument.name);
+  const startTag = nodeAt(element, "startTag");
+  for (const attribute of startTag ? nodesAt(startTag, "attributes") : []) {
+    const key = nodeAt(attribute, "key");
+    const keyName = key && nodeAt(key, "name");
+    if (!attribute.directive || !keyName || keyName.name !== "slot") continue;
+    const argument = nodeAt(key, "argument");
+    if (argument?.type === "VIdentifier")
+      return stringAt(argument, "rawName") ?? stringAt(argument, "name");
   }
   return undefined;
 }
 
 /** Builds the site of a Vue template text node. */
 export function textSite(node: Node, source: string, decide: Decide): Site | undefined {
-  const text = node.value as string;
-  if (text.trim() === "") return undefined;
+  const text = stringAt(node, "value");
+  if (text === undefined || text.trim() === "") return undefined;
   const raw = source.slice(node.range[0], node.range[1]);
   return {
     text,
@@ -327,14 +369,15 @@ export function textSite(node: Node, source: string, decide: Decide): Site | und
 
 /** Builds the site of a static Vue attribute value. */
 export function attributeSite(attribute: Node, source: string, decide: Decide): Site | undefined {
-  const value = attribute.value as Node | null;
+  const value = nodeAt(attribute, "value");
   if (attribute.directive || !value || value.type !== "VLiteral") return undefined;
   const name = attributeName(attribute);
-  const text = value.value as string;
-  if (isSkippedAttribute(name) || text.trim() === "" || isCodeShape(text)) return undefined;
+  const text = stringAt(value, "value");
+  if (text === undefined || isSkippedAttribute(name) || text.trim() === "" || isCodeShape(text))
+    return undefined;
   let raw = source.slice(value.range[0], value.range[1]);
   let base = value.range[0];
-  const quote = /^["']/.test(raw) ? raw[0]! : "";
+  const quote = /^["']/.test(raw) ? raw.charAt(0) : "";
   if (quote) {
     raw = raw.slice(1, -1);
     base++;
@@ -354,8 +397,11 @@ export function attributeSite(attribute: Node, source: string, decide: Decide): 
 function yamlKeyName(node: Node): string | undefined {
   for (let current = node.parent; current; current = current.parent) {
     if (current.type !== "YAMLPair") continue;
-    const key = current.key as Node | null;
-    if (key?.type === "YAMLScalar" && key.value !== null) return String(key.value);
+    const key = nodeAt(current, "key");
+    const value = key?.type === "YAMLScalar" ? key.value : undefined;
+    // A key such as `404:` or `true:` is a number or boolean scalar, still named by its text.
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+      return String(value);
     return undefined;
   }
   return undefined;
@@ -363,12 +409,12 @@ function yamlKeyName(node: Node): string | undefined {
 
 /** Builds the site of a YAML string value; keys are never checked. */
 export function yamlSite(node: Node, decide: Decide): Site | undefined {
-  if (typeof node.value !== "string" || node.value.trim() === "") return undefined;
+  const text = stringAt(node, "value");
+  if (text === undefined || text.trim() === "") return undefined;
   const parent = node.parent;
   if (parent?.type === "YAMLPair" && parent.key === node) return undefined;
-  const text = node.value;
   const name = yamlKeyName(node);
-  const raw = typeof node.raw === "string" ? node.raw : "";
+  const raw = stringAt(node, "raw") ?? "";
   const site = { text, ...decide({ name, text, shown: true }), within: node.range };
   switch (node.style) {
     case "plain":
@@ -401,32 +447,28 @@ export function yamlSite(node: Node, decide: Decide): Site | undefined {
 function jsonKeyName(node: Node): string | undefined {
   for (let current = node.parent; current; current = current.parent) {
     if (current.type !== "JSONProperty") continue;
-    const key = current.key as Node;
-    if (key.type === "JSONIdentifier") return key.name as string;
-    return typeof key.value === "string" ? key.value : undefined;
+    const key = nodeAt(current, "key");
+    if (key?.type === "JSONIdentifier") return stringAt(key, "name");
+    return key && stringAt(key, "value");
   }
   return undefined;
 }
 
 /** Builds the site of a JSON string value; keys are never checked. */
 export function jsonSite(node: Node, decide: Decide): Site | undefined {
-  if (typeof node.value !== "string" || node.value.trim() === "") return undefined;
+  const text = stringAt(node, "value");
+  const raw = stringAt(node, "raw");
+  if (text === undefined || raw === undefined || text.trim() === "") return undefined;
   const parent = node.parent;
   if (parent?.type === "JSONProperty" && parent.key === node) return undefined;
-  const text = node.value;
-  const raw = node.raw as string;
   return {
     text,
     ...decide({ name: jsonKeyName(node), text, shown: true }),
     base: node.range[0] + 1,
     map: jsMap(raw.slice(1, -1), text),
     within: node.range,
-    safe: noneOf(raw[0]!, "\\", ...JSON_CONTROL),
+    safe: noneOf(raw.charAt(0), "\\", ...JSON_CONTROL),
   };
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /**
@@ -462,29 +504,31 @@ export function stringListener(
   const source = context.sourceCode.text;
   const file = context.filename;
   const decide: Decide = (site) => classify({ ...site, file }, kindOf);
-  const emit = (site: Site | undefined) => site && onSite(site);
-  const es = (inTemplate: boolean) => (node: unknown) => {
-    const n = node as Node;
-    if (n.type === "Literal" && typeof n.value !== "string") return;
-    for (const site of esSites(n, source, ignoreCallees, inTemplate, decide)) onSite(site);
+  // Every parser's node passes `isNode`; the check only turns the listener's ESTree type into `Node`.
+  const on = (build: (node: Node) => Site | Site[] | undefined) => (node: unknown) => {
+    if (isNode(node)) for (const site of [build(node) ?? []].flat()) onSite(site);
   };
+  const es = (inTemplate: boolean) =>
+    on((node) =>
+      node.type === "Literal" && typeof node.value !== "string"
+        ? undefined
+        : esSites(node, source, ignoreCallees, inTemplate, decide),
+    );
   const script: Rule.RuleListener = {
     Literal: es(false),
     TemplateLiteral: es(false),
-    // yaml-eslint-parser's and jsonc-eslint-parser's node types are not ESTree's, so the listener type does not know them.
-    ...({
-      YAMLScalar: (node: unknown) => emit(yamlSite(node as Node, decide)),
-      JSONLiteral: (node: unknown) => emit(jsonSite(node as Node, decide)),
-    } as Rule.RuleListener),
+    YAMLScalar: on((node) => yamlSite(node, decide)),
+    JSONLiteral: on((node) => jsonSite(node, decide)),
   };
-  const services = context.sourceCode.parserServices as
-    | { defineTemplateBodyVisitor?: (template: object, script: object) => Rule.RuleListener }
-    | undefined;
-  if (!services?.defineTemplateBodyVisitor) return script;
+  // `parserServices` is typed `any`: vue-eslint-parser adds `defineTemplateBodyVisitor`, other parsers don't.
+  const services: {
+    defineTemplateBodyVisitor?: (template: object, script: object) => Rule.RuleListener;
+  } = context.sourceCode.parserServices ?? {};
+  if (!services.defineTemplateBodyVisitor) return script;
   return services.defineTemplateBodyVisitor(
     {
-      VText: (node: Node) => emit(textSite(node, source, decide)),
-      VAttribute: (node: Node) => emit(attributeSite(node, source, decide)),
+      VText: on((node) => textSite(node, source, decide)),
+      VAttribute: on((node) => attributeSite(node, source, decide)),
       Literal: es(true),
       TemplateLiteral: es(true),
     },

@@ -28,7 +28,7 @@ export function rulesOf(
   return config!.plugins!.glosslint!.rules as Record<RuleName, Rule.RuleModule>;
 }
 
-const ts: Linter.Config = { languageOptions: { parser: tseslint.parser as Linter.Parser } };
+const ts: Linter.Config = { languageOptions: { parser: tseslint.parser } };
 const vue: Linter.Config = {
   languageOptions: {
     parser: vueParser,

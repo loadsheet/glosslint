@@ -3,7 +3,16 @@ import { caseModeOf } from "../kind.ts";
 import { createMatcher } from "../matcher.ts";
 import type { Corpus, Finding, FindingCode, KindOf, Matcher } from "../types.ts";
 import { splitWords } from "../words.ts";
-import { type Node, type Site, place, stringListener } from "./sites.ts";
+import {
+  isNode,
+  type Node,
+  nodeAt,
+  nodesAt,
+  place,
+  type Site,
+  stringAt,
+  stringListener,
+} from "./sites.ts";
 
 /** What the rules need besides the corpus. */
 export interface RuleSettings {
@@ -132,7 +141,11 @@ function commentRule(bind: Bind): Rule.RuleModule {
       const matcher = matcherFor(bind(context).corpus);
       const { sourceCode } = context;
       const source = sourceCode.text;
-      const check = (comment: { value: string; range?: [number, number]; type: string }) => {
+      const check = (comment: {
+        value: string;
+        range?: [number, number] | undefined;
+        type: string;
+      }) => {
         if (!comment.range || DIRECTIVE.test(comment.value)) return;
         const base = source.indexOf(comment.value, comment.range[0]);
         if (base === -1) return;
@@ -154,12 +167,14 @@ function commentRule(bind: Bind): Rule.RuleModule {
       return {
         Program() {
           for (const comment of sourceCode.getAllComments()) check(comment);
-          const ast = sourceCode.ast as unknown as {
-            templateBody?: {
-              comments?: { value: string; range: [number, number]; type: string }[];
-            };
-          };
-          for (const comment of ast.templateBody?.comments ?? []) check(comment);
+          // vue-eslint-parser puts the template's comments on `templateBody`, which ESTree's Program lacks.
+          const { ast } = sourceCode;
+          const template =
+            "templateBody" in ast && isNode(ast.templateBody) ? ast.templateBody : undefined;
+          for (const comment of template ? nodesAt(template, "comments") : []) {
+            const value = stringAt(comment, "value");
+            if (value !== undefined) check({ value, range: comment.range, type: comment.type });
+          }
         },
       };
     },
@@ -169,45 +184,45 @@ function commentRule(bind: Bind): Rule.RuleModule {
 /** The identifiers a declaration introduces: variables, functions, params, classes and properties. */
 function declaredNames(node: Node): Node[] {
   const names: Node[] = [];
-  const binding = (target: Node | null | undefined) => {
+  const binding = (target: Node | undefined) => {
     if (!target) return;
     if (target.type === "Identifier") names.push(target);
-    else if (target.type === "AssignmentPattern") binding(target.left);
-    else if (target.type === "RestElement") binding(target.argument);
-    else if (target.type === "TSParameterProperty") binding(target.parameter);
+    else if (target.type === "AssignmentPattern") binding(nodeAt(target, "left"));
+    else if (target.type === "RestElement") binding(nodeAt(target, "argument"));
+    else if (target.type === "TSParameterProperty") binding(nodeAt(target, "parameter"));
     else if (target.type === "ArrayPattern")
-      for (const element of target.elements) binding(element);
+      for (const element of nodesAt(target, "elements")) binding(element);
     else if (target.type === "ObjectPattern")
-      for (const property of target.properties as Node[]) {
+      for (const property of nodesAt(target, "properties")) {
         if (property.type === "RestElement") binding(property);
         // `{ apiField }` keeps a name it was given; only an alias is the writer's own name.
-        else if (!property.shorthand) binding(property.value);
+        else if (!property.shorthand) binding(nodeAt(property, "value"));
       }
   };
+  const key = nodeAt(node, "key");
   switch (node.type) {
     case "VariableDeclarator":
-      binding(node.id);
+      binding(nodeAt(node, "id"));
       break;
     case "FunctionDeclaration":
     case "FunctionExpression":
     case "ArrowFunctionExpression":
-      binding(node.id);
-      for (const param of node.params) binding(param);
+      binding(nodeAt(node, "id"));
+      for (const param of nodesAt(node, "params")) binding(param);
       break;
     case "ClassDeclaration":
     case "ClassExpression":
-      binding(node.id);
+      binding(nodeAt(node, "id"));
       break;
     case "Property":
       if (node.parent?.type === "ObjectExpression" && !node.computed && !node.shorthand)
-        if (node.key.type === "Identifier") names.push(node.key);
+        if (key?.type === "Identifier") names.push(key);
       break;
     case "PropertyDefinition":
     case "MethodDefinition":
     case "AccessorProperty":
       if (!node.computed && node.kind !== "constructor")
-        if (node.key.type === "Identifier" || node.key.type === "PrivateIdentifier")
-          names.push(node.key);
+        if (key?.type === "Identifier" || key?.type === "PrivateIdentifier") names.push(key);
       break;
   }
   return names;
@@ -227,10 +242,11 @@ function identifierRule(bind: Bind): Rule.RuleModule {
       const { sourceCode } = context;
       const seen = new Set<Node>();
       const check = (node: unknown) => {
-        for (const id of declaredNames(node as Node)) {
-          if (seen.has(id)) continue;
+        if (!isNode(node)) return;
+        for (const id of declaredNames(node)) {
+          const name = stringAt(id, "name");
+          if (seen.has(id) || name === undefined) continue;
           seen.add(id);
-          const name = id.name as string;
           // A name written with escapes, such as `re\u0043hargePoint`, has no offsets to report at.
           const start = id.range[0] + (id.type === "PrivateIdentifier" ? 1 : 0);
           if (!sourceCode.text.startsWith(name, start)) continue;
@@ -262,7 +278,7 @@ function identifierRule(bind: Bind): Rule.RuleModule {
         Property: check,
         PropertyDefinition: check,
         MethodDefinition: check,
-        ...({ AccessorProperty: check } as Rule.RuleListener),
+        AccessorProperty: check,
       };
     },
   };
