@@ -5,8 +5,9 @@ type Node = string | [string, Record<string, unknown>, ...Node[]]
 const visit = (nodes: Node[]) => {
   for (const node of nodes) {
     if (!Array.isArray(node)) continue
-    if (node[0] === 'pre' && node[1].wrap === undefined) node[1].wrap = true
-    visit(node.slice(2) as Node[]) // the children of a tuple node, typed as its rest elements
+    const [tag, attrs, ...children] = node
+    if (tag === 'pre' && attrs.wrap === undefined) attrs.wrap = true
+    visit(children)
   }
 }
 const wrapCode = { name: 'glosslint-wrap-code', post: (state: { tree: { nodes: Node[] } }) => visit(state.tree.nodes) }

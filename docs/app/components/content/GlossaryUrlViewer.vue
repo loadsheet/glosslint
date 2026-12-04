@@ -144,10 +144,6 @@ async function run(read: () => Promise<Resolved>) {
   }
 }
 
-function selectField(event: FocusEvent) {
-  if (event.target instanceof HTMLInputElement) event.target.select()
-}
-
 function open() {
   const value = field.value.trim()
   if (value) void run(() => resolveSource(value))
@@ -296,7 +292,7 @@ onMounted(() => {
           autocapitalize="off"
           spellcheck="false"
           :aria-busy="busy || undefined"
-          @focus="selectField"
+          @focus="input?.select()"
           @keydown.enter="open"
           @keydown.esc.prevent="dismiss"
           @paste="onPaste"

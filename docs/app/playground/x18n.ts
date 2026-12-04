@@ -1,5 +1,5 @@
 // Runs glosslint's x18n plugin in a real x18n project on the playground's locale files.
-import { createMemoryHost, createProject, isMessageTree, pathId, resolveConfig, walkLeaves } from '@x18n/core'
+import { createMemoryHost, createProject, errors, isMessageTree, pathId, resolveConfig, walkLeaves } from '@x18n/core'
 import type { Diagnostic, MessageTree, NodeRange, Plugin } from '@x18n/core'
 import { createPlugin } from '../../../src/x18n/plugin.ts'
 import type { Corpus } from '../../../src/types.ts'
@@ -7,10 +7,10 @@ import { edit, lineColumn, type Files, type PlaygroundFinding, type QuickFix } f
 
 const LOCALE_FILE = /^locales\/([\w-]+)\.json$/
 
-/** The messages of a locale file. */
-function parseTree(text: string): MessageTree {
+/** The messages of the locale file at `path`. Valid JSON that isn't an object of messages is X18N2003. */
+export function parseTree(text: string, path: string): MessageTree {
   const tree: unknown = JSON.parse(text)
-  if (!isMessageTree(tree)) throw new TypeError('A locale file holds an object of messages')
+  if (!isMessageTree(tree)) throw errors.X18N2003({ path })
   return tree
 }
 
@@ -44,8 +44,8 @@ function support(paths: string[]): Plugin {
     formats: [{
       id: 'playground-json',
       extensions: ['json'],
-      parse: (text) => {
-        const tree = parseTree(text)
+      parse: (text, { path }) => {
+        const tree = parseTree(text, path)
         return { tree, ranges: ranges(text, tree) }
       },
       serialize: tree => `${JSON.stringify(tree, null, 2)}\n`,
@@ -72,7 +72,7 @@ function quickFix(files: Files, path: string, fix: Diagnostic['fixes'][number]):
   if (text === undefined) return undefined
   let tree: MessageTree
   try {
-    tree = parseTree(text)
+    tree = parseTree(text, path)
   }
   catch {
     return undefined

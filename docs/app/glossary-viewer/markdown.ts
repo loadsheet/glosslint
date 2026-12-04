@@ -10,13 +10,17 @@ const parse = createMarkdownParser({ registerDefaultPlugins: false, plugins: [ht
 const parsed = new Map<string, Promise<Node[] | undefined>>()
 const inline = new Set(['code', 'strong', 'em', 'a', 'del', 'br'])
 
-const isInline = (node: Node): boolean =>
-  typeof node === 'string' || (inline.has(node[0]!) && !node[1].$ && node.slice(2).every(child => isInline(child as Node))) // children typed as the whole node union
+function isInline(node: Node): boolean {
+  if (typeof node === 'string') return true
+  const [tag, attrs, ...children] = node
+  return tag !== null && inline.has(tag) && !attrs.$ && children.every(isInline)
+}
 
 async function parseText(text: string) {
   const [p, ...rest] = (await parse(text)).nodes
-  if (rest.length || !Array.isArray(p) || p[0] !== 'p' || p[1].$) return undefined
-  const children = p.slice(2) as Node[] // the paragraph's children, typed as the whole node union
+  if (rest.length || !Array.isArray(p)) return undefined
+  const [tag, attrs, ...children] = p
+  if (tag !== 'p' || attrs.$) return undefined
   return children.every(isInline) ? children : undefined
 }
 
