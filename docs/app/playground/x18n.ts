@@ -1,17 +1,24 @@
 // Runs glosslint's x18n plugin in a real x18n project on the playground's locale files.
-import { createMemoryHost, createProject, pathId, resolveConfig, walkLeaves } from '@x18n/core'
-import type { Diagnostic, NodeRange, Plugin } from '@x18n/core'
+import { createMemoryHost, createProject, isMessageTree, pathId, resolveConfig, walkLeaves } from '@x18n/core'
+import type { Diagnostic, MessageTree, NodeRange, Plugin } from '@x18n/core'
 import { createPlugin } from '../../../src/x18n/plugin.ts'
 import type { Corpus } from '../../../src/types.ts'
 import { edit, lineColumn, type Files, type PlaygroundFinding, type QuickFix } from './findings.ts'
 
 const LOCALE_FILE = /^locales\/([\w-]+)\.json$/
 
+/** The messages of a locale file. */
+function parseTree(text: string): MessageTree {
+  const tree: unknown = JSON.parse(text)
+  if (!isMessageTree(tree)) throw new TypeError('A locale file holds an object of messages')
+  return tree
+}
+
 /** Where each message's key and value are in a JSON file, with the quotes. Values are flat strings, as in the example. */
-function ranges(text: string, tree: Record<string, unknown>): Map<string, NodeRange> {
+function ranges(text: string, tree: MessageTree): Map<string, NodeRange> {
   const out = new Map<string, NodeRange>()
   let from = 0
-  for (const { path, value } of walkLeaves(tree as never)) {
+  for (const { path, value } of walkLeaves(tree)) {
     const key = JSON.stringify(path.at(-1))
     const keyStart = text.indexOf(key, from)
     const raw = JSON.stringify(value)
@@ -38,8 +45,8 @@ function support(paths: string[]): Plugin {
       id: 'playground-json',
       extensions: ['json'],
       parse: (text) => {
-        const tree = JSON.parse(text) as Record<string, unknown>
-        return { tree: tree as never, ranges: ranges(text, tree) }
+        const tree = parseTree(text)
+        return { tree, ranges: ranges(text, tree) }
       },
       serialize: tree => `${JSON.stringify(tree, null, 2)}\n`,
     }],
@@ -63,9 +70,9 @@ async function project(files: Files, corpus: Corpus) {
 function quickFix(files: Files, path: string, fix: Diagnostic['fixes'][number]): QuickFix | undefined {
   const text = files[path]
   if (text === undefined) return undefined
-  let tree: Record<string, unknown>
+  let tree: MessageTree
   try {
-    tree = JSON.parse(text) as Record<string, unknown>
+    tree = parseTree(text)
   }
   catch {
     return undefined
@@ -81,7 +88,7 @@ function quickFix(files: Files, path: string, fix: Diagnostic['fixes'][number]):
   return { title: fix.title, file: path, edits }
 }
 
-export interface X18nRun {
+interface X18nRun {
   paths: string[]
   findings: PlaygroundFinding[]
   /** How many findings `x18n check --fix` fixes. */

@@ -75,7 +75,8 @@ const { width: windowWidth } = useWindowSize()
 
 function open(id: string | undefined, event: Event, pinned = false) {
   const finding = id ? findings.value.get(id) : undefined
-  const target = (event.currentTarget as HTMLElement | null)?.querySelector('.pg-mark') ?? event.currentTarget
+  const line = event.currentTarget
+  const target = line instanceof HTMLElement ? line.querySelector('.pg-mark') ?? line : undefined
   if (!finding || !(target instanceof HTMLElement)) return
   hideLater.stop()
   // doctor-disable-next-line vueuse/prefer-use-scroll-and-element -- one read of the hovered line, where the card opens

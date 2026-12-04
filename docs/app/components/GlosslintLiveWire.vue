@@ -276,6 +276,66 @@ const strands = Array.from({ length: 9 }, (_, i) => ({
 let heat = 1
 let breath = 0
 
+// The torn end of the cord: where it points, how thick it is and how far the copper reaches, shared by what draws it.
+interface Cord { tip: Knot, angle: number, ux: number, uy: number, nx: number, ny: number, width: number, scale: number, core: number, reachOut: number, dark: boolean }
+
+function drawStrands(ctx: CanvasRenderingContext2D, { tip, angle, ux, uy, nx, ny, width, scale, core, reachOut }: Cord) {
+  // The strands trail a little behind the end as it moves.
+  const lag = Math.max(-0.5, Math.min(0.5, ((tip.x - tip.px) * nx + (tip.y - tip.py) * ny) * -0.12))
+  for (const wireSide of [-1, 1]) {
+    const ox = tip.x + nx * width * 0.2 * wireSide
+    const oy = tip.y + ny * width * 0.2 * wireSide
+    ctx.strokeStyle = wireSide < 0 ? '#5a3418' : '#24406a'
+    ctx.lineWidth = width * 0.36
+    ctx.lineCap = 'butt'
+    ctx.beginPath()
+    ctx.moveTo(ox - ux, oy - uy)
+    ctx.lineTo(ox + ux * core, oy + uy * core)
+    ctx.stroke()
+    ctx.lineCap = 'round'
+    for (const strand of strands) {
+      if (strand.wire !== wireSide) continue
+      const sx = ox + ux * core
+      const sy = oy + uy * core
+      const a = angle + strand.spread * 0.8 + wireSide * 0.25 + lag
+      const len = reachOut * strand.length
+      const ex = sx + Math.cos(a) * len
+      const ey = sy + Math.sin(a) * len
+      const c = a + strand.curl
+      ctx.strokeStyle = strand.color
+      ctx.lineWidth = Math.max(0.9, 1.2 * scale)
+      ctx.beginPath()
+      ctx.moveTo(sx, sy)
+      ctx.quadraticCurveTo(sx + Math.cos(c) * len * 0.6, sy + Math.sin(c) * len * 0.6, ex, ey)
+      ctx.stroke()
+    }
+  }
+}
+
+function drawEmber(ctx: CanvasRenderingContext2D, { tip, ux, uy, scale, core, reachOut, dark }: Cord, flash: number) {
+  // The ember: a faint glow on the copper that breathes, and flares with each burst.
+  const glow = Math.min(1, 0.28 + 0.16 * Math.sin(breath) + heat * 0.6 + flash * 0.4)
+  const ex = tip.x + ux * (core + reachOut * 0.4)
+  const ey = tip.y + uy * (core + reachOut * 0.4)
+  const radius = (12 + heat * 10) * Math.max(0.8, scale)
+  ctx.save()
+  ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
+  const ember = ctx.createRadialGradient(ex, ey, 0, ex, ey, radius)
+  if (dark) {
+    ember.addColorStop(0, `rgb(255 214 150 / ${glow * 0.75})`)
+    ember.addColorStop(0.3, `rgb(255 120 30 / ${glow * 0.4})`)
+    ember.addColorStop(1, 'rgb(255 90 20 / 0)')
+  }
+  else {
+    ember.addColorStop(0, `rgb(234 88 12 / ${glow * 0.55})`)
+    ember.addColorStop(0.35, `rgb(249 115 22 / ${glow * 0.22})`)
+    ember.addColorStop(1, 'rgb(249 115 22 / 0)')
+  }
+  ctx.fillStyle = ember
+  ctx.fillRect(ex - radius, ey - radius, radius * 2, radius * 2)
+  ctx.restore()
+}
+
 function draw() {
   const canvas = wire.value
   if (!canvas) return
@@ -374,58 +434,9 @@ function draw() {
   ctx.stroke()
   const core = Math.max(3, 4 * scale)
   const reachOut = Math.max(8, 13 * scale)
-  // The strands trail a little behind the end as it moves.
-  const lag = Math.max(-0.5, Math.min(0.5, ((tip.x - tip.px) * nx + (tip.y - tip.py) * ny) * -0.12))
-  for (const wireSide of [-1, 1]) {
-    const ox = tip.x + nx * width * 0.2 * wireSide
-    const oy = tip.y + ny * width * 0.2 * wireSide
-    ctx.strokeStyle = wireSide < 0 ? '#5a3418' : '#24406a'
-    ctx.lineWidth = width * 0.36
-    ctx.lineCap = 'butt'
-    ctx.beginPath()
-    ctx.moveTo(ox - ux, oy - uy)
-    ctx.lineTo(ox + ux * core, oy + uy * core)
-    ctx.stroke()
-    ctx.lineCap = 'round'
-    for (const strand of strands) {
-      if (strand.wire !== wireSide) continue
-      const sx = ox + ux * core
-      const sy = oy + uy * core
-      const a = angle + strand.spread * 0.8 + wireSide * 0.25 + lag
-      const len = reachOut * strand.length
-      const ex = sx + Math.cos(a) * len
-      const ey = sy + Math.sin(a) * len
-      const c = a + strand.curl
-      ctx.strokeStyle = strand.color
-      ctx.lineWidth = Math.max(0.9, 1.2 * scale)
-      ctx.beginPath()
-      ctx.moveTo(sx, sy)
-      ctx.quadraticCurveTo(sx + Math.cos(c) * len * 0.6, sy + Math.sin(c) * len * 0.6, ex, ey)
-      ctx.stroke()
-    }
-  }
-
-  // The ember: a faint glow on the copper that breathes, and flares with each burst.
-  const glow = Math.min(1, 0.28 + 0.16 * Math.sin(breath) + heat * 0.6 + flash * 0.4)
-  const ex = tip.x + ux * (core + reachOut * 0.4)
-  const ey = tip.y + uy * (core + reachOut * 0.4)
-  const radius = (12 + heat * 10) * Math.max(0.8, scale)
-  ctx.save()
-  ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
-  const ember = ctx.createRadialGradient(ex, ey, 0, ex, ey, radius)
-  if (dark) {
-    ember.addColorStop(0, `rgb(255 214 150 / ${glow * 0.75})`)
-    ember.addColorStop(0.3, `rgb(255 120 30 / ${glow * 0.4})`)
-    ember.addColorStop(1, 'rgb(255 90 20 / 0)')
-  }
-  else {
-    ember.addColorStop(0, `rgb(234 88 12 / ${glow * 0.55})`)
-    ember.addColorStop(0.35, `rgb(249 115 22 / ${glow * 0.22})`)
-    ember.addColorStop(1, 'rgb(249 115 22 / 0)')
-  }
-  ctx.fillStyle = ember
-  ctx.fillRect(ex - radius, ey - radius, radius * 2, radius * 2)
-  ctx.restore()
+  const cord = { tip, angle, ux, uy, nx, ny, width, scale, core, reachOut, dark }
+  drawStrands(ctx, cord)
+  drawEmber(ctx, cord, flash)
 
   frames++
   canvas.dataset.frames = String(frames)
@@ -774,47 +785,4 @@ defineExpose({ focus: () => end.value?.focus() })
   </div>
 </template>
 
-<style scoped>
-.gl-live-wire {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.gl-live-wire-box {
-  position: absolute;
-}
-
-.gl-live-wire-box canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.gl-wire-end {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: grab;
-  pointer-events: auto;
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.gl-wire-end:active {
-  cursor: grabbing;
-}
-
-.gl-wire-end:focus-visible {
-  outline: 2px solid var(--ui-primary);
-  outline-offset: -6px;
-}
-</style>
+<style scoped src="./GlosslintLiveWire.css"></style>

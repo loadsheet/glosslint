@@ -11,12 +11,12 @@ const parsed = new Map<string, Promise<Node[] | undefined>>()
 const inline = new Set(['code', 'strong', 'em', 'a', 'del', 'br'])
 
 const isInline = (node: Node): boolean =>
-  typeof node === 'string' || (inline.has(node[0]!) && !node[1].$ && node.slice(2).every(child => isInline(child as Node)))
+  typeof node === 'string' || (inline.has(node[0]!) && !node[1].$ && node.slice(2).every(child => isInline(child as Node))) // children typed as the whole node union
 
 async function parseText(text: string) {
   const [p, ...rest] = (await parse(text)).nodes
   if (rest.length || !Array.isArray(p) || p[0] !== 'p' || p[1].$) return undefined
-  const children = p.slice(2) as Node[]
+  const children = p.slice(2) as Node[] // the paragraph's children, typed as the whole node union
   return children.every(isInline) ? children : undefined
 }
 

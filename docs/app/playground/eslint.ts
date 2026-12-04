@@ -7,7 +7,7 @@ import type { Corpus } from '../../../src/types.ts'
 import { edit, type Files, type PlaygroundFinding, type QuickFix } from './findings.ts'
 
 /** The files ESLint reads: JavaScript, which espree parses, and Vue components, which vue-eslint-parser parses. */
-export const SOURCE_FILE = /^src\/.+\.(?:js|mjs|vue)$/
+const SOURCE_FILE = /^src\/.+\.(?:js|mjs|vue)$/
 
 // `glosslint()` in eslint.config.js turns on these four rules at these levels, and the project gives .vue files
 // vue-eslint-parser, as the ESLint guide shows.
@@ -32,7 +32,7 @@ function config(corpus: Corpus): Linter.Config[] {
 // `cwd` keeps the Linter from asking for `process.cwd()`, which a browser has not.
 const linter = () => new Linter({ cwd: '/' })
 
-export interface EslintRun {
+interface EslintRun {
   paths: string[]
   findings: PlaygroundFinding[]
   /** ESLint's parse errors and other messages without a rule, as it prints them. */

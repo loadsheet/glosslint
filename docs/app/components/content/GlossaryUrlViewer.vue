@@ -62,7 +62,7 @@ useEventListener(viewer, 'dragover', (event: DragEvent) => {
   dragging.value = true
 })
 useEventListener(viewer, 'dragleave', (event: DragEvent) => {
-  if (!unrefElement(viewer)?.contains(event.relatedTarget as Node | null)) dragging.value = false
+  if (!unrefElement(viewer)?.contains(event.relatedTarget instanceof Node ? event.relatedTarget : null)) dragging.value = false
 })
 useEventListener(viewer, 'drop', (event: DragEvent) => {
   if (!carriesFiles(event)) return
@@ -142,6 +142,10 @@ async function run(read: () => Promise<Resolved>) {
       busy.value = false
     }
   }
+}
+
+function selectField(event: FocusEvent) {
+  if (event.target instanceof HTMLInputElement) event.target.select()
 }
 
 function open() {
@@ -292,7 +296,7 @@ onMounted(() => {
           autocapitalize="off"
           spellcheck="false"
           :aria-busy="busy || undefined"
-          @focus="($event.target as HTMLInputElement).select()"
+          @focus="selectField"
           @keydown.enter="open"
           @keydown.esc.prevent="dismiss"
           @paste="onPaste"

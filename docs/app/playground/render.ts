@@ -1,7 +1,7 @@
 // The Output and Issues tabs of /playground: every finding of every command, with the line it is on.
 import type { DocsRenderFunction } from '@vite-hub/docs/runnable'
 import { findAll } from './commands.ts'
-import type { Files, PlaygroundFinding } from './findings.ts'
+import { byFile, type Files, type PlaygroundFinding } from './findings.ts'
 
 const escape = (text: string) => text.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`)
 
@@ -15,9 +15,7 @@ function lineOf(text: string, finding: PlaygroundFinding): string {
 
 function report(files: Files, findings: PlaygroundFinding[]): string {
   if (findings.length === 0) return '<p class="none">No findings. Every file uses the glossary\'s words.</p>'
-  const byFile = new Map<string, PlaygroundFinding[]>()
-  for (const finding of findings) byFile.set(finding.file, [...byFile.get(finding.file) ?? [], finding])
-  return [...byFile].map(([file, inFile]) => `<section><h2>${escape(file)}<span>${inFile.length}</span></h2><ol>${inFile.map(finding => `
+  return [...byFile(findings)].map(([file, inFile]) => `<section><h2>${escape(file)}<span>${inFile.length}</span></h2><ol>${inFile.map(finding => `
     <li class="${finding.severity}">
       <code class="line"><span class="no">${finding.line}</span>${lineOf(files[file] ?? '', finding)}</code>
       <p>${escape(finding.message)}</p>
