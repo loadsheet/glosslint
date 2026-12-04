@@ -1,0 +1,45 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      // The package entries in vite.config.ts (pack.entry), the vitest configs that `test:dist` and
+      // `test:e2e` run, and the tests.
+      "entry": [
+        "src/{index,eslint,oxlint,x18n,nuxt,cli}.ts",
+        "src/presets/*.ts",
+        "test/**/*.test.ts",
+        "test/*.config.ts",
+        "test/build-dist.ts",
+      ],
+      "project": ["src/**/*.ts", "test/**/*.ts"],
+      // The tests read these as the projects and corpora a command runs on, by path.
+      "ignore": ["test/fixtures/**"],
+      "ignoreDependencies": [
+        // vite.config.ts turns on `publint` for the pack.
+        "publint",
+        // test/dist.test.ts spawns node_modules/.bin/oxlint.
+        "oxlint",
+        // The alias AGENTS.md explains: it keeps one vitest in the tree.
+        "vite",
+      ],
+    },
+    "docs": {
+      // Loaded by Nuxt and ViteHub by folder convention, which knip does not follow, and the shims and
+      // the `render` file that nuxt.config.ts and docs/content/playground.md name by path.
+      "entry": [
+        "app/components/**/*.vue",
+        "app/playground/{render,node-*}.ts",
+        "parser.ts",
+        "server/**/*.ts",
+      ],
+      // The playground's example project: the page loads its files as the app the visitor edits.
+      "ignore": ["playground/bike-share/**"],
+      // Icon packs are used by `i-<pack>-<name>` strings in the config, content and parser.
+      "ignoreDependencies": ["@iconify-json/*"],
+    },
+    "examples/nuxt": {
+      // Nuxt needs `vue` installed next to it, though the app imports no vue module itself.
+      "ignoreDependencies": ["vue"],
+    },
+  },
+}
