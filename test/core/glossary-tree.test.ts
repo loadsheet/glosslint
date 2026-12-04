@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -153,6 +153,23 @@ describe("fromGlossaries", () => {
     ]);
   });
 
+  it("keeps a dropped term out below, even when a deeper glossary loads a preset that has it", () => {
+    const root = project({
+      "": "## Bitbucket\nWhat: Where the code lives.\n",
+      "packages/forge": "## Forge\nAvoid: bitbucket\n",
+      "packages/forge/docs": "Presets: tech\n\n## Page\n",
+      "packages/forge/docs/api": "## Bitbucket\nWhat: The service the API calls.\n",
+    });
+    expect(names(root, "packages/forge/docs/a.md")).not.toContain("Bitbucket");
+    expect(messages(root, "packages/forge/docs/a.md", "Push to Bitbucket")).toEqual([
+      'Use "Forge" instead of "Bitbucket".',
+    ]);
+    expect(names(root, "packages/forge/docs/api/a.md")).toContain("Bitbucket");
+    expect(
+      doctorGlossaries({ root }).overrides.map((entry) => `${entry.kind} ${entry.term}`),
+    ).toEqual(["drop Forge", "unavoid Bitbucket"]);
+  });
+
   it("loads a preset once, so a term the root writes over it stays", () => {
     const root = project({
       "": "Presets: tech\n\n## GitHub\nWhat: Where the code lives.\n",
@@ -172,6 +189,15 @@ describe("fromGlossaries", () => {
     projects.push(root);
     expect(() => fromGlossaries({ root })).toThrow(GlosslintConfigError);
     expect(() => fromGlossaries({ root })).toThrow(/GLOSSLINT_C009|No glossary/);
+  });
+
+  it("does not follow a symlinked .agents folder at the root", () => {
+    const root = project({});
+    const elsewhere = project({ "": "## Job\n" });
+    symlinkSync(join(elsewhere, ".agents"), join(root, ".agents"));
+    expect(() => fromGlossaries({ root })).toThrow(
+      expect.objectContaining({ code: "GLOSSLINT_C009" }),
+    );
   });
 });
 

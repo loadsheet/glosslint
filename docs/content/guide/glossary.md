@@ -218,7 +218,7 @@ What: One unit of work the queue runs.
 
 - `Covers` applies the glossary to more folders, so the package defines `Job` once for its code and its docs page. A covered folder counts at its own depth below the root: here `docs/content/docs/queue` is depth 4, so the queue glossary is nearer there than a `docs/.agents/glossary.md` at depth 1.
 - The nearer glossary's term replaces a farther one with the same words, whole. `Allow` lists join, and `Casing` is set per kind by the nearest glossary that sets it.
-- A nearer term lifts a farther avoid word with its words, and a nearer avoid word that is a farther term drops that term in the nearer folders. Inside one file, an avoid word that is a term is still `G008`.
+- A nearer term lifts a farther avoid word with its words, and a nearer avoid word that is a farther term drops that term in the nearer folders, presets loaded there included, until a glossary below defines the term again. Inside one file, an avoid word that is a term is still `G008`.
 - A preset a farther glossary loaded is not loaded again, so a term the root writes over it stays.
 - `Parent: none` starts a fresh chain, for examples and fixtures that must not inherit the project's words.
 - `doctorGlossaries()` checks every glossary, lists each override, and reports `GLOSSLINT_G010` when two glossaries reach one folder at the same depth with the same term, which only `Covers` can cause.

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { globSync } from "tinyglobby";
 import { defineCorpus } from "./corpus.ts";
-import { glossaryPath, loadGlossary } from "./glossary.ts";
+import { glossaryPath, loadGlossary, noGlossary } from "./glossary.ts";
 import {
   DEFAULT_GLOSSARY,
   GLOSSARY_PROBLEMS,
@@ -113,27 +113,25 @@ const avoidWords = (term: Term): string[] =>
 
 /**
  * Folds a chain as `defineCorpus({ extends })` does, with two steps more: a preset a glossary above
- * loaded is not loaded again, and an avoid word that is a term above drops that term.
+ * loaded is not loaded again, and an avoid word that is a term above drops that term for the rest of
+ * the chain, presets included, until a nearer glossary defines the term itself.
  */
 function merge(layers: readonly GlossaryLayer[]): Corpus {
   let parts: Corpus[] = [];
   const loaded = new Set<Corpus>();
+  const dropped = new Set<string>();
   for (const layer of layers) {
     const inherited = new Set(
       defineCorpus({ extends: parts }).terms.map((term) => termKey(term.term)),
     );
-    const drops = new Set(
-      layer.own.terms
-        .flatMap(avoidWords)
-        .map(termKey)
-        .filter((key) => inherited.has(key)),
-    );
+    for (const key of layer.own.terms.flatMap(avoidWords).map(termKey))
+      if (inherited.has(key)) dropped.add(key);
+    for (const term of layer.own.terms) dropped.delete(termKey(term.term));
     parts.push(...layer.presets.filter((preset) => !loaded.has(preset)));
     for (const preset of layer.presets) loaded.add(preset);
-    // After the new presets, so a preset of this glossary cannot bring back a term it drops.
-    if (drops.size > 0) {
+    if (dropped.size > 0) {
       const above = defineCorpus({ extends: parts });
-      parts = [{ ...above, terms: above.terms.filter((term) => !drops.has(termKey(term.term))) }];
+      parts = [{ ...above, terms: above.terms.filter((term) => !dropped.has(termKey(term.term))) }];
     }
     parts.push(layer.own);
   }
@@ -147,8 +145,8 @@ function merge(layers: readonly GlossaryLayer[]): Corpus {
  */
 export function fromGlossaries(options: { root?: string | URL } = {}): GlossaryTree {
   const root = glossaryPath(options.root ?? ".");
-  const found = discover(root);
-  const files = found.length > 0 ? found : [join(root, DEFAULT_GLOSSARY)];
+  const files = discover(root);
+  if (files.length === 0) throw noGlossary(join(root, DEFAULT_GLOSSARY));
   const nodes = files.map((file) => nodeOf(root, file, loadGlossary(file).layer));
   const corpora = new Map<string, Corpus>();
   const chainOf = (file: string) => reach(nodes, resolve(root, file)).map((entry) => entry.node);

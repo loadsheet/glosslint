@@ -28,15 +28,19 @@ export function fromGlossary(path: string | URL = DEFAULT_GLOSSARY): Corpus {
   return loadGlossary(glossaryPath(path)).corpus;
 }
 
+/** The `GLOSSLINT_C009` error for a glossary path with no file. */
+export function noGlossary(file: string): GlosslintConfigError {
+  const shown = displayPath(file);
+  return new GlosslintConfigError({
+    code: CONFIG_ERRORS.noGlossary,
+    why: `No glossary at ${shown}.`,
+    fix: `Create ${shown} with \`# Glossary\` and a \`## Term\` section per term, or pass the path of your glossary.`,
+  });
+}
+
 /** Reads the glossary at an absolute path as `fromGlossary` does, with the layer a chain of glossaries merges. */
 export function loadGlossary(file: string): { corpus: Corpus; layer: GlossaryLayer } {
-  const shown = displayPath(file);
-  if (!existsSync(file))
-    throw new GlosslintConfigError({
-      code: CONFIG_ERRORS.noGlossary,
-      why: `No glossary at ${shown}.`,
-      fix: `Create ${shown} with \`# Glossary\` and a \`## Term\` section per term, or pass the path of your glossary.`,
-    });
+  if (!existsSync(file)) throw noGlossary(file);
   const { problems, corpus, layer } = parseGlossary(readFileSync(file, "utf8"), false);
   if (corpus) return { corpus, layer: layer! };
   const blocking = problems.filter((problem) => BLOCKING.has(problem.code));
@@ -47,7 +51,7 @@ export function loadGlossary(file: string): { corpus: Corpus; layer: GlossaryLay
       : "";
   throw new GlosslintConfigError({
     code: first!.code,
-    why: `${shown}:${first!.line}: ${first!.why}`,
+    why: `${displayPath(file)}:${first!.line}: ${first!.why}`,
     fix: `${first!.fix}${more}`,
     ...(first!.term === undefined ? {} : { term: first!.term }),
   });
