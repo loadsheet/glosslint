@@ -14,7 +14,7 @@ import type {
   Term,
   TranslationDecision,
 } from "./types.ts";
-import { termKey } from "./words.ts";
+import { squash, termKey } from "./words.ts";
 
 /** One problem `readGlossary` found in a glossary file. */
 export interface GlossaryProblem {
@@ -906,8 +906,6 @@ function patternError(source: string): string | undefined {
     return `${(error as Error).message}.`;
   }
 }
-
-const squash = (text: string): string => text.trim().replace(/\s+/g, " ").toLowerCase();
 
 function trimEnd(line: string): string {
   return line.replace(/\s+$/, "");

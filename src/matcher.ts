@@ -12,6 +12,8 @@ import type {
 import { caseModeOf } from "./kind.ts";
 import {
   capitalise,
+  endSentence,
+  escapeRegExp,
   isUpper,
   SMALL_WORDS,
   splitWords,
@@ -245,11 +247,6 @@ function atSentenceStart(text: string, start: number, dotted: ReadonlySet<string
   return !(end[2] === "." && dotted.has(`${end[1]!.toLowerCase()}.`));
 }
 
-function endSentence(text: string): string {
-  const trimmed = text.trim().replace(/\s+/g, " ");
-  return /[.!?:]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-}
-
 function makeFinding(
   code: FindingCode,
   start: number,
@@ -405,11 +402,7 @@ function identifierStyle(words: readonly string[], part: string, separator: stri
 }
 
 function allowPattern(phrase: string): RegExp {
-  const body = phrase
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("[\\s\\-‐‑_]+");
+  const body = phrase.trim().split(/\s+/).map(escapeRegExp).join("[\\s\\-‐‑_]+");
   return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?:e?s)?(?![\\p{L}\\p{N}])`, "giu");
 }
 
