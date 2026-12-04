@@ -51,6 +51,8 @@ Case: context
 
 `eBike` gets `Case: exact` automatically because of its inner capital. `Day Pass (DP)` sets the abbreviation `DP` and enforces Title Case in labels and lowercase in sentences. Every runner reads `.agents/glossary.md` by default. When you need fields such as `skip` or `wholeLabel`, build a corpus with `defineCorpus` and pass it to the runner: `glosslint({ corpus })` in ESLint or x18n, `--corpus <module>` in the CLI.
 
+A monorepo can keep a glossary per folder: a package's `.agents/glossary.md` adds or replaces terms for its own subtree, and `Covers:` extends it to its docs page. `fromGlossaries()` gives each file the merged corpus of the glossaries above it; see [A glossary per folder](https://glosslint.loadsheet.dev/guide/glossary#a-glossary-per-folder).
+
 ## Install
 
 ```sh

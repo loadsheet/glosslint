@@ -30,15 +30,24 @@ import {
   parseLocaleItem,
   parseDecision,
   formPattern,
+  coveredFolder,
   isAbbr,
   itemText,
   textOf,
 } from "./glossary/nodes.ts";
-import { trimEnd, serialize, buildTerm, buildCorpus } from "./glossary/build.ts";
+import {
+  type GlossaryLayer,
+  trimEnd,
+  serialize,
+  buildTerm,
+  buildCorpus,
+} from "./glossary/build.ts";
+
+export type { GlossaryLayer } from "./glossary/build.ts";
 
 /** One problem `readGlossary` found in a glossary file. */
 export interface GlossaryProblem {
-  /** A stable code, `GLOSSLINT_G001` to `GLOSSLINT_G009`. */
+  /** A stable code, `GLOSSLINT_G001` to `GLOSSLINT_G010`. */
   code: string;
   /** The 1-based line the problem is on. */
   line: number;
@@ -63,6 +72,7 @@ export const GLOSSARY_PROBLEMS = {
   badHeading: "GLOSSLINT_G007",
   avoidIsTerm: "GLOSSLINT_G008",
   failingExample: "GLOSSLINT_G009",
+  sameDepth: "GLOSSLINT_G010",
 } as const;
 
 const P = GLOSSARY_PROBLEMS;
@@ -502,6 +512,12 @@ class Reader {
     }
     if (name === "Case" && !isOneOf(CASE_MODES, node.value))
       bad(node.line, `Case is "${node.value}".`, `Use ${quoteList(CASE_MODES)}.`);
+    if (name === "Parent" && node.value !== "none")
+      bad(
+        node.line,
+        `Parent is "${node.value}".`,
+        "Write `Parent: none` to start a fresh chain of glossaries here, or remove the field.",
+      );
     const locales = new Map<string, string>();
     for (const item of node.items) {
       const text = itemText(item);
@@ -511,6 +527,12 @@ class Reader {
       }
       if (text === "")
         bad(item.line, `An item of ${name} is empty.`, "Write the item, or remove its line.");
+      else if (name === "Covers" && coveredFolder(text) === undefined)
+        bad(
+          item.line,
+          `"${text}" in Covers is not a folder under the root.`,
+          "Write a folder relative to the root, such as `docs/content/queue`, with no `..` and no glob.",
+        );
       else if (name === "Presets" && !Object.hasOwn(PRESETS, text))
         bad(item.line, `"${text}" is not a preset.`, `Use ${quoteList(Object.keys(PRESETS))}.`);
       else if (name === "Casing" && !CASING.test(text))
@@ -706,7 +728,7 @@ function failingExamples(reader: Reader, doc: Doc, corpus: Corpus, own: Map<Term
 export function parseGlossary(
   text: string,
   examples: boolean,
-): { problems: GlossaryProblem[]; corpus?: Corpus; fixed?: string } {
+): { problems: GlossaryProblem[]; corpus?: Corpus; fixed?: string; layer?: GlossaryLayer } {
   const lines = text.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
   const reader = new Reader(lines);
@@ -714,15 +736,11 @@ export function parseGlossary(
   avoidTerms(reader, doc);
   const blocked = reader.problems.some((problem) => BLOCKING.has(problem.code));
   let corpus: Corpus | undefined;
+  let layer: GlossaryLayer | undefined;
   let fixed: string | undefined;
   if (!blocked) {
-    const own = new Map<Term, TermNode>();
-    const terms = doc.terms.map((node) => {
-      const term = buildTerm(node);
-      own.set(term, node);
-      return term;
-    });
-    corpus = buildCorpus(doc, terms);
+    const own = new Map(doc.terms.map((node) => [buildTerm(node), node]));
+    ({ corpus, layer } = buildCorpus(doc, own));
     const canonical = serialize(doc);
     if (canonical !== text) {
       fixed = canonical;
@@ -746,6 +764,7 @@ export function parseGlossary(
     problems,
     ...(corpus ? { corpus } : {}),
     ...(fixed === undefined ? {} : { fixed }),
+    ...(layer ? { layer } : {}),
   };
 }
 
@@ -758,5 +777,6 @@ export function readGlossary(text: string): {
   corpus?: Corpus;
   fixed?: string;
 } {
-  return parseGlossary(text, true);
+  const { problems, corpus, fixed } = parseGlossary(text, true);
+  return { problems, ...(corpus ? { corpus } : {}), ...(fixed === undefined ? {} : { fixed }) };
 }

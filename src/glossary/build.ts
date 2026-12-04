@@ -28,6 +28,7 @@ import {
   parseLocaleItem,
   parseDecision,
   formPattern,
+  coveredFolder,
   isExactName,
   itemText,
   textOf,
@@ -158,14 +159,42 @@ function parseCasing(pairs: readonly string[]): Casing {
   return casing;
 }
 
-export function buildCorpus(doc: Doc, terms: Term[]): Corpus {
+/** What a glossary adds to the chain of glossaries above it, kept apart so the chain merges each part. */
+export interface GlossaryLayer {
+  /** The presets its `Presets` names, in order. */
+  presets: Corpus[];
+  /** Its own terms, `Allow` and `Casing`, without the presets. */
+  own: Corpus;
+  /** The folders its `Covers` names, relative to the root. */
+  covers: string[];
+  /** Whether it says `Parent: none`. */
+  fresh: boolean;
+  /** The line of each own term's heading. */
+  lines: ReadonlyMap<Term, number>;
+}
+
+/** The corpus of a glossary, presets included, and its layer; `own` maps each term to the node it was built from. */
+export function buildCorpus(
+  doc: Doc,
+  own: ReadonlyMap<Term, TermNode>,
+): { corpus: Corpus; layer: GlossaryLayer } {
   const items = (name: string) => doc.corpus.get(name)?.items.map(itemText).filter(Boolean) ?? [];
   const casing = parseCasing(items("Casing"));
   const allow = items("Allow");
-  return defineCorpus({
-    extends: items("Presets").map((name) => PRESETS[name]!),
-    terms,
+  const presets = items("Presets").map((name) => PRESETS[name]!);
+  const mine = defineCorpus({
+    terms: [...own.keys()],
     ...(allow.length ? { allow } : {}),
     ...(Object.keys(casing).length ? { casing } : {}),
   });
+  return {
+    corpus: defineCorpus({ extends: [...presets, mine] }),
+    layer: {
+      presets,
+      own: mine,
+      covers: items("Covers").map((text) => coveredFolder(text)!),
+      fresh: doc.corpus.has("Parent"),
+      lines: new Map([...own].map(([term, node]) => [term, node.line])),
+    },
+  };
 }

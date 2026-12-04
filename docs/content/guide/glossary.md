@@ -50,6 +50,8 @@ Optional file-level fields sit above the first `##` heading, written as comma li
 | `Presets` | `Presets: tech, inclusive` | Merges built-in term lists (`tech`, `inclusive`) before your own terms. See [Presets](/guide/presets). |
 | `Allow` | `Allow: check out our, roof rack` | Lists phrases glosslint never flags, so `check out` in `"check out our"` and `rack` in `"roof rack"` pass. |
 | `Casing` | `Casing: label sentence, header title` | Sets how `Case: context` terms are capitalized in labels, headers, and sentences. See [Casing rules](/guide/casing) for all styles. |
+| `Covers` | `Covers: docs/content/docs/queue` | Applies the glossary to more folders, relative to the root. See [A glossary per folder](#a-glossary-per-folder). |
+| `Parent` | `Parent: none` | Starts a fresh chain, so the glossary inherits nothing from the folders above it. See [A glossary per folder](#a-glossary-per-folder). |
 
 ## Term fields
 
@@ -198,6 +200,30 @@ npx glosslint doctor --fix  # rewrite G001 to G003 into canonical form
 `glosslint doctor` also runs each term's `Good` and `Bad` examples against the file and its `Presets` (`GLOSSLINT_G009`), which does not block loading. `glosslint test` runs those examples against the full loaded corpus, including presets and anything a `--corpus` module adds.
 
 See [Config and glossary errors](/guide/config-errors) for every code and how to fix it.
+
+## A glossary per folder
+
+Any folder may hold its own `.agents/glossary.md`, which applies to that folder and everything under it. A monorepo keeps its shared words at the root and lets each package define its own terms next to its code. `fromGlossaries()` scans down from the root once, skipping `node_modules`, `.git`, and hidden folders, and gives each file the glossaries that reach it, from the root to the nearest.
+
+```md [packages/queue/.agents/glossary.md]
+# Glossary
+
+The words of the queue package and its docs page.
+
+Covers: docs/content/docs/queue
+
+## Job
+What: One unit of work the queue runs.
+```
+
+- `Covers` applies the glossary to more folders, so the package defines `Job` once for its code and its docs page. A covered folder counts at its own depth below the root: here `docs/content/docs/queue` is depth 4, so the queue glossary is nearer there than a `docs/.agents/glossary.md` at depth 1.
+- The nearer glossary's term replaces a farther one with the same words, whole. `Allow` lists join, and `Casing` is set per kind by the nearest glossary that sets it.
+- A nearer term lifts a farther avoid word with its words, and a nearer avoid word that is a farther term drops that term in the nearer folders, presets loaded there included, until a glossary below defines the term again. Inside one file, an avoid word that is a term is still `G008`.
+- A preset a farther glossary loaded is not loaded again, so a term the root writes over it stays.
+- `Parent: none` starts a fresh chain, for examples and fixtures that must not inherit the project's words.
+- `doctorGlossaries()` checks every glossary, lists each override, and reports `GLOSSLINT_G010` when two glossaries reach one folder at the same depth with the same term, which only `Covers` can cause.
+
+ESLint, Oxlint, x18n, the Nuxt module, and the CLI still read one glossary. See [`fromGlossaries`](/guide/api#fromglossaries) for the API.
 
 ## Reading the file from your own tool
 
