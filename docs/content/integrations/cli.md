@@ -118,7 +118,9 @@ npx glosslint check docs --update-baseline
 npx glosslint check docs --baseline
 ```
 
-An entry is a file path relative to the current folder (with `/`), a rule code, the matched text and a count, so edits elsewhere in a file do not break it. A finding past the count is new and fails the run. After the report, a line says how many findings the baseline suppressed and how many of its entries no longer occur; run `--update-baseline` again to shrink it. With `--format json`, the summary has `baseline: { suppressed, stale }`.
+An entry is a file path relative to the current folder (with `/`), a rule code, the matched text and a count, so edits elsewhere in a file do not break it. A finding past the count is new and fails the run. The report counts suppressed findings and findings that no longer occur in the files checked. To shrink the baseline after a partial check, rerun with the full original paths and `--update-baseline` for the same file. An update replaces the entire snapshot, so updating from a partial check drops suppressions for files outside that check. With `--format json`, the summary has `baseline: { suppressed, stale }`.
+
+Write the baseline to a new file or replace a valid baseline. The destination cannot be a checked input or the glossary or corpus file. If the baseline is invalid, move it aside before regenerating it.
 
 ## doctor
 

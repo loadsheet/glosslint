@@ -1,3 +1,4 @@
+import { isRecord } from "./corpus.ts";
 import type { CliFinding } from "./types.ts";
 
 /** One baselined group: how many findings of `code` match `text` in `file`. */
@@ -18,6 +19,33 @@ export interface Baseline {
 
 const keyOf = (entry: Pick<BaselineEntry, "file" | "code" | "text">): string =>
   JSON.stringify([entry.file, entry.code, entry.text]);
+
+function isBaselineEntry(value: unknown): value is BaselineEntry {
+  return (
+    isRecord(value) &&
+    typeof value.file === "string" &&
+    typeof value.code === "string" &&
+    typeof value.text === "string" &&
+    typeof value.count === "number" &&
+    Number.isSafeInteger(value.count) &&
+    value.count > 0
+  );
+}
+
+export function parseBaseline(text: string): Baseline | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    // Let the caller report the invalid snapshot with its path and how to regenerate it.
+    return undefined;
+  }
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.entries)) return undefined;
+  const entries: readonly unknown[] = value.entries;
+  if (!entries.every(isBaselineEntry)) return undefined;
+  if (new Set(entries.map(keyOf)).size !== entries.length) return undefined;
+  return { version: 1, entries: [...entries] };
+}
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

@@ -14,7 +14,7 @@ import { cac } from "cac";
 import { tree } from "readerly/tree";
 import { escapePath, glob, isDynamicPattern } from "tinyglobby";
 import pkg from "../package.json" with { type: "json" };
-import { applyBaseline, stringifyBaseline, toBaseline } from "./baseline.ts";
+import { applyBaseline, parseBaseline, stringifyBaseline, toBaseline } from "./baseline.ts";
 import type { Baseline } from "./baseline.ts";
 import { checkFileText, fixFileText } from "./check-text.ts";
 import { isCorpus } from "./corpus.ts";
@@ -312,6 +312,41 @@ export async function collectFiles(
 const baselinePath = (given: string | boolean): string =>
   typeof given === "string" ? given : DEFAULT_BASELINE;
 
+function readBaseline(path: string, shown: string): Baseline {
+  const baseline = parseBaseline(readFileSync(path, "utf8"));
+  if (!baseline)
+    throw usage(
+      `"${shown}" is not a valid baseline.`,
+      "Move the file aside and rerun glosslint check with the full original paths and --update-baseline for that file.",
+    );
+  return baseline;
+}
+
+function baselineOutput(
+  cwd: string,
+  given: string,
+  loaded: LoadedCorpus,
+  files: readonly string[],
+) {
+  const path = resolve(cwd, given);
+  const output = statSync(path, { bigint: true, throwIfNoEntry: false });
+  const aliases = (input: string) => {
+    if (path === input) return true;
+    if (!output) return false;
+    const source = statSync(input, { bigint: true });
+    return source.dev === output.dev && source.ino === output.ino;
+  };
+  const fix = `Write it to another file, such as ${DEFAULT_BASELINE}.`;
+  if (basename(path) === "glossary.md" || aliases(loaded.file))
+    throw usage(`The baseline "${given}" would overwrite the glossary or corpus.`, fix);
+  if (files.some(aliases)) throw usage(`The baseline "${given}" is a checked input.`, fix);
+  if (output) {
+    if (!output.isFile()) throw usage(`The baseline "${given}" is not a regular file.`, fix);
+    readBaseline(path, given);
+  }
+  return { path, given };
+}
+
 function useColor(options: CommandOptions, io: CliIo): boolean {
   return options.color ?? io.color ?? false;
 }
@@ -345,28 +380,22 @@ export async function runCheck(
     options.updateBaseline === undefined || options.updateBaseline === false
       ? undefined
       : baselinePath(options.updateBaseline);
-  if (
-    updateTo !== undefined &&
-    (basename(updateTo) === "glossary.md" || resolve(io.cwd, updateTo) === loaded.file)
-  )
-    throw usage(
-      `The baseline "${updateTo}" is a glossary.`,
-      `Write it to another file, such as ${DEFAULT_BASELINE}.`,
-    );
   let baseline: Baseline | undefined;
   if (updateTo === undefined && options.baseline !== undefined && options.baseline !== false) {
     const file = baselinePath(options.baseline);
     if (!existsSync(resolve(io.cwd, file)))
       throw usage(
         `The baseline "${file}" does not exist.`,
-        "Write it with glosslint check --update-baseline.",
+        "Write it with glosslint check and --update-baseline for that file.",
       );
-    baseline = JSON.parse(readFileSync(resolve(io.cwd, file), "utf8")) as Baseline;
+    baseline = readBaseline(resolve(io.cwd, file), file);
   }
   // The glossary names every avoid word, so checking it would only report the glossary itself.
   const files = (await collectFiles(paths, io.cwd, extensions)).filter(
     (file) => loaded.from !== "glossary" || file !== loaded.file,
   );
+  const output =
+    updateTo === undefined ? undefined : baselineOutput(io.cwd, updateTo, loaded, files);
   let findings: CliFinding[] = [];
   let fixed = 0;
   let fixedFiles = 0;
@@ -387,17 +416,17 @@ export async function runCheck(
     }
     findings.push(...result.findings);
   }
-  if (updateTo !== undefined) {
+  if (output !== undefined) {
     const entries = toBaseline(findings);
-    mkdirSync(dirname(resolve(io.cwd, updateTo)), { recursive: true });
-    writeFileSync(resolve(io.cwd, updateTo), stringifyBaseline(entries));
+    mkdirSync(dirname(output.path), { recursive: true });
+    writeFileSync(output.path, stringifyBaseline(entries));
     if (format === "json")
       io.stdout(
         `${JSON.stringify(toJson(findings, files.length, options.fix ? fixed : undefined), null, 2)}\n`,
       );
     else
       io.stdout(
-        `Wrote ${count(findings.length, "finding")} in ${entries.entries.length} ${entries.entries.length === 1 ? "entry" : "entries"} to ${toPosix(updateTo)}.\n`,
+        `Wrote ${count(findings.length, "finding")} in ${entries.entries.length} ${entries.entries.length === 1 ? "entry" : "entries"} to ${toPosix(output.given)}.\n`,
       );
     return 0;
   }
@@ -423,7 +452,7 @@ export async function runCheck(
     );
     if (baselined)
       io.stdout(
-        `Baseline: ${count(baselined.suppressed, "finding")} suppressed, ${baselined.stale} no longer occur${baselined.stale > 0 ? " (run --update-baseline to shrink it)" : ""}.\n`,
+        `Baseline: ${count(baselined.suppressed, "finding")} suppressed, ${baselined.stale} no longer occur${baselined.stale > 0 ? " (run --update-baseline with the full original paths and the same baseline file to shrink it)" : ""}.\n`,
       );
   }
   return findings.length > 0 ? 1 : 0;

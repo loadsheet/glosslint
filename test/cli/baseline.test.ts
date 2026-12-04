@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,6 +65,32 @@ describe("glosslint check --update-baseline", () => {
     expect(read(".agents/glossary.md")).toBe("# Glossary\n");
   });
 
+  it("rejects a checked document as output before autofixing any documents", async () => {
+    write("docs/a.md", "Github.\n");
+    write("docs/b.md", "Typescript.\n");
+    const { code, stderr } = await check("--fix", "--update-baseline", "docs/b.md");
+    expect(code).toBe(2);
+    expect(stderr).toContain("is a checked input");
+    expect(read("docs/a.md")).toBe("Github.\n");
+    expect(read("docs/b.md")).toBe("Typescript.\n");
+  });
+
+  it("rejects a baseline output that aliases a checked document", async () => {
+    write("docs/a.md", "Github.\n");
+    linkSync(join(dir, "docs/a.md"), join(dir, "alias.json"));
+    const { code, stderr } = await check("--update-baseline", "alias.json");
+    expect(code).toBe(2);
+    expect(stderr).toContain("is a checked input");
+    expect(read("docs/a.md")).toBe("Github.\n");
+  });
+
+  it("does not replace an unrelated existing file", async () => {
+    write("docs/a.md", "Github.\n");
+    write("README.md", "# Keep me\n");
+    expect((await check("--update-baseline", "README.md")).code).toBe(2);
+    expect(read("README.md")).toBe("# Keep me\n");
+  });
+
   it("keeps paths with forward slashes, relative to the current folder", async () => {
     write("docs/guide/a.md", "Github.\n");
     await run(["guide", "--update-baseline", "--corpus", tech], join(dir, "docs"));
@@ -120,7 +146,7 @@ describe("glosslint check --baseline", () => {
     write("docs/a.md", "Github and Typescript.\n");
     write("docs/b.md", "Clean.\n");
     expect((await check("--baseline")).stdout).toBe(
-      "No findings in 2 files.\nBaseline: 2 findings suppressed, 2 no longer occur (run --update-baseline to shrink it).\n",
+      "No findings in 2 files.\nBaseline: 2 findings suppressed, 2 no longer occur (run --update-baseline with the full original paths and the same baseline file to shrink it).\n",
     );
     const { stdout } = await check("--baseline", "--format", "json");
     expect((JSON.parse(stdout) as CliReport).summary.baseline).toEqual({
@@ -137,6 +163,19 @@ describe("glosslint check --baseline", () => {
     expect(stdout).toContain("1 finding suppressed, 0 no longer occur.");
   });
 
+  it("advises a scoped check to refresh with the full original paths and file", async () => {
+    write("docs/a.md", "Github.\n");
+    write("docs/b.md", "Typescript.\n");
+    await check("--update-baseline", "base.json");
+    write("docs/a.md", "Clean.\n");
+    const { stdout } = await run(["docs/a.md", "--baseline", "base.json", "--corpus", tech], dir);
+    expect(stdout).toContain(
+      "--update-baseline with the full original paths and the same baseline file",
+    );
+    expect((await check("--update-baseline", "base.json")).code).toBe(0);
+    expect((await check("--baseline", "base.json")).stdout).toContain("1 finding suppressed");
+  });
+
   it("reads the file it is given, and fails when it is missing", async () => {
     write("docs/a.md", "Github.\n");
     await check("--update-baseline", "base.json");
@@ -149,6 +188,23 @@ describe("glosslint check --baseline", () => {
   it("writes no fix when the baseline is missing", async () => {
     write("docs/a.md", "Github.\n");
     expect((await check("--fix", "--baseline", "nope.json")).code).toBe(2);
+    expect(read("docs/a.md")).toBe("Github.\n");
+  });
+
+  it.each([
+    "null",
+    "{}",
+    "{",
+    '{"version":2,"entries":[]}',
+    '{"version":1,"entries":[{"file":"docs/a.md","code":"GLOSSLINT_CASE","text":"Github","count":0}]}',
+    '{"version":1,"entries":[null]}',
+  ])("rejects an invalid baseline before fixing: %s", async (invalid) => {
+    write("base.json", invalid);
+    write("docs/a.md", "Github.\n");
+    const { code, stderr } = await check("--fix", "--baseline", "base.json");
+    expect(code).toBe(2);
+    expect(stderr).toContain("GLOSSLINT_USAGE");
+    expect(stderr).toContain("--update-baseline");
     expect(read("docs/a.md")).toBe("Github.\n");
   });
 });
