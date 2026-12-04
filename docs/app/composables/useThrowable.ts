@@ -196,7 +196,11 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     dragging.value = true
     moving.value = true
     event.preventDefault()
-    if (!options.reducedMotion?.()) hold()
+    // While held, the sign swings with the hand.
+    if (!options.reducedMotion?.()) {
+      flight = undefined
+      loop.resume()
+    }
   }
 
   function onMove(event: PointerEvent) {
@@ -206,12 +210,6 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     const coalesced = event.getCoalescedEvents?.() ?? []
     for (const e of coalesced.length ? coalesced : [event]) samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp })
     samples = samples.filter(sample => event.timeStamp - sample.t <= sampleWindow)
-  }
-
-  // While held, the sign swings with the hand.
-  function hold() {
-    flight = undefined
-    loop.resume()
   }
 
   function onUp(event: PointerEvent) {
