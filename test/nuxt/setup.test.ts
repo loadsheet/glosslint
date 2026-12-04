@@ -34,10 +34,10 @@ function app(files: Record<string, string | undefined> = {}): string {
 }
 
 interface FakeApp {
-  modules?: string[];
+  modules?: Array<string | [string, unknown]>;
   i18n?: unknown;
   eslint?: unknown;
-  layers?: Array<{ rootDir: string; i18n?: unknown; modules?: unknown }>;
+  layers?: Array<{ rootDir: string; srcDir?: string; i18n?: unknown; modules?: unknown }>;
   workspaceDir?: string;
 }
 
@@ -53,15 +53,17 @@ const twoLocales = {
 function setup(root: string, options: GlosslintNuxtOptions = {}, fake: FakeApp = {}) {
   const hooks = new Map<string, (addons: unknown[]) => void>();
   const nuxtModules = fake.modules ?? ["@nuxt/eslint", "@nuxtjs/i18n"];
+  const i18n = fake.i18n ?? (fake.layers ? fake.layers[0]?.i18n : twoLocales);
   const nuxt = {
     options: {
       rootDir: root,
       workspaceDir: fake.workspaceDir ?? root,
       modules: nuxtModules,
+      i18n,
       _installedModules: [],
-      _layers: (fake.layers ?? [{ rootDir: root, i18n: fake.i18n ?? twoLocales }]).map(
-        (config) => ({ config }),
-      ),
+      _layers: (fake.layers ?? [{ rootDir: root, i18n, modules: nuxtModules }]).map((config) => ({
+        config,
+      })),
       ...(fake.eslint === undefined ? {} : { eslint: fake.eslint }),
     },
     hook: (name: string, fn: (addons: unknown[]) => void) => hooks.set(name, fn),
@@ -151,8 +153,71 @@ describe("glosslint/nuxt", () => {
       })})`,
     );
     expect(setup(root, { localeFiles: false }).configs?.configs).toEqual([
-      `...glosslint(${JSON.stringify({ glossary: join(root, ".agents/glossary.md"), ignores: ["i18n/locales/fr.yml"] })})`,
+      `...glosslint(${JSON.stringify({ glossary: join(root, ".agents/glossary.md"), ignores: ["i18n/locales/en.yml", "i18n/locales/fr.yml"] })})`,
     ]);
+    expect(
+      setup(root, { localeFiles: ["en.{json,yml,yaml}"] }).configs?.configs.slice(0, 2),
+    ).toEqual([
+      '{ name: "glosslint/locales/jsonc", files: ["en.json"], languageOptions: { parser: glosslintJsoncParser } }',
+      '{ name: "glosslint/locales/yaml", files: ["en.yml","en.yaml"], languageOptions: { parser: glosslintYamlParser } }',
+    ]);
+  });
+
+  it("uses the module tuple's default, but the layer's path options", () => {
+    const root = app();
+    const { configs } = setup(
+      root,
+      {},
+      {
+        modules: [
+          "@nuxt/eslint",
+          ["@nuxtjs/i18n", { ...twoLocales, defaultLocale: "fr", restructureDir: "unused" }],
+        ],
+        i18n: { defaultLocale: "en", restructureDir: "", langDir: "" },
+      },
+    );
+    expect(configs?.configs[0]).toContain('files: ["fr.yml"]');
+    expect(configs?.configs[1]).toContain('"ignores":["en.yml"]');
+  });
+
+  it("supports the i18n v9 opt-out of the restructure directory", () => {
+    const root = app();
+    const { configs } = setup(
+      root,
+      {},
+      {
+        layers: [
+          {
+            rootDir: root,
+            srcDir: "app",
+            i18n: {
+              ...twoLocales,
+              restructureDir: false,
+              langDir: "messages",
+            },
+          },
+        ],
+      },
+    );
+    expect(configs?.configs[0]).toContain('files: ["app/messages/en.yml"]');
+    expect(configs?.configs[1]).toContain('"ignores":["app/messages/fr.yml"]');
+  });
+
+  it("counts bare locale codes alongside file-backed layers", () => {
+    const root = app();
+    const { configs, warnings } = setup(
+      root,
+      {},
+      {
+        layers: [
+          { rootDir: root, i18n: { locales: ["fr"] } },
+          { rootDir: join(root, "base"), i18n: { locales: [{ code: "en", file: "en.yml" }] } },
+        ],
+      },
+    );
+    expect(warnings[0]).toContain("has 2 locales (fr, en)");
+    expect(configs?.configs).toHaveLength(1);
+    expect(configs?.configs[0]).toContain('"ignores":["base/i18n/locales/en.yml"]');
   });
 
   it("writes globs from @nuxt/eslint's `config.rootDir`", () => {
@@ -208,7 +273,7 @@ describe("glosslint/nuxt when something is missing", () => {
     ]);
   });
 
-  it("prints what `glosslint doctor` prints for a broken glossary, and still registers", () => {
+  it("prints what `glosslint doctor` prints and skips a blocking glossary", () => {
     const broken = readFileSync(new URL("../fixtures/glossary/g004.md", import.meta.url), "utf8");
     const { warnings, hooked } = setup(app({ ".agents/glossary.md": broken }));
     expect(warnings).toHaveLength(1);
@@ -216,11 +281,23 @@ describe("glosslint/nuxt when something is missing", () => {
       /^`npx glosslint doctor` reports:\n\n\[GLOSSLINT_G004\] \.agents\/glossary\.md:\d+: /,
     );
     expect(warnings[0]).toMatch(/problems? in \.agents\/glossary\.md/);
+    expect(hooked).toBe(false);
+  });
+
+  it.each([
+    ["G003", "# Glossary\n\n\n## Dock\nWhy: A place to park.\n"],
+    ["G009", "# Glossary\n\n## Dock\nAvoid: rack\nGood:\n- Park at the rack\n"],
+  ])("registers despite a nonblocking %s warning", (code, text) => {
+    const { warnings, hooked } = setup(app({ ".agents/glossary.md": text }));
+    expect(warnings[0]).toContain(`GLOSSLINT_${code}`);
     expect(hooked).toBe(true);
   });
 
   it("warns without @nuxt/eslint or with its `config: false`, and still checks the glossary", () => {
-    const broken = readFileSync(new URL("../fixtures/glossary/g004.md", import.meta.url), "utf8");
+    const broken = readFileSync(
+      new URL("../fixtures/glossary/fixable.md", import.meta.url),
+      "utf8",
+    );
     const noEslint = setup(
       app({ ".agents/glossary.md": broken }),
       {},
@@ -236,6 +313,10 @@ describe("glosslint/nuxt when something is missing", () => {
     expect(off.warnings).toEqual([
       "`eslint.config` is `false`, so @nuxt/eslint generates no ESLint config for glosslint to join.\nRemove `config: false`, or set `glosslint.eslint: false` and spread `glosslint()` from `glosslint/eslint` in your ESLint config.",
     ]);
+    expect(setup(app(), {}, { modules: [["@nuxt/eslint", { config: false }]] })).toMatchObject({
+      hooked: false,
+      warnings: off.warnings,
+    });
   });
 
   it("adds nothing to ESLint with `eslint: false`, silently", () => {
@@ -261,7 +342,7 @@ describe("glosslint/nuxt when something is missing", () => {
       "@nuxtjs/i18n has 2 locales (en, fr) and no `defaultLocale`, so glosslint cannot tell which locale files follow the glossary and lints code only.\nSet `i18n.defaultLocale`, or `glosslint.sourceLocale` to the locale your glossary is written in.",
     ]);
     expect(configs?.configs).toEqual([
-      `...glosslint(${JSON.stringify({ glossary: join(root, ".agents/glossary.md") })})`,
+      `...glosslint(${JSON.stringify({ glossary: join(root, ".agents/glossary.md"), ignores: ["i18n/locales/en.yml", "i18n/locales/fr.yml"] })})`,
     ]);
     expect(setup(root, { sourceLocale: "de" }).warnings).toEqual([
       '`glosslint.sourceLocale` is "de", which is not one of the @nuxtjs/i18n locales (en, fr), so glosslint lints code only.\nSet `glosslint.sourceLocale` to the code of the locale your glossary is written in.',
@@ -275,10 +356,22 @@ describe("glosslint/nuxt when something is missing", () => {
       "eslint.config.mjs":
         'import glosslint from "glosslint/eslint";\nimport withNuxt from "./.nuxt/eslint.config.mjs";\n\nexport default withNuxt(...glosslint());\n',
     });
-    const { warnings, hooked } = setup(root);
+    const { warnings, hooked } = setup(
+      root,
+      {},
+      { eslint: { config: { rootDir: dirname(root) } } },
+    );
     expect(hooked).toBe(false);
     expect(warnings).toEqual([
       "eslint.config.mjs already imports glosslint/eslint, so glosslint/nuxt adds no second copy, which ESLint would reject.\nRemove glosslint() from eslint.config.mjs to let the module configure it, or set `glosslint.eslint: false`.",
     ]);
+    const child = join(root, "apps/web");
+    mkdirSync(child, { recursive: true });
+    expect(setup(child, {}, { workspaceDir: root })).toMatchObject({
+      hooked: false,
+      warnings: [
+        expect.stringContaining("../../eslint.config.mjs already imports glosslint/eslint"),
+      ],
+    });
   });
 });

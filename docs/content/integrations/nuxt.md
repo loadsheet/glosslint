@@ -112,9 +112,11 @@ The source locale is the first of these that is set:
 
 1. `glosslint.sourceLocale`
 2. `i18n.defaultLocale`
-3. The only locale, when `i18n.locales` has one
+3. The only locale, after applying `i18n.bundle.onlyLocales`
 
-The module reads the `file` or `files` of that locale in each local layer that configures `@nuxtjs/i18n`, from `<layer>/<restructureDir ?? "i18n">/<langDir ?? "locales">/<file>`. These are the folders `@nuxtjs/i18n` 9 and 10 use. Layers in `node_modules` are skipped, since you don't edit their locale files. A file the source locale shares with another locale is linted.
+The module reads the `file` or `files` declared in each layer's `i18n` config or `@nuxtjs/i18n` module tuple. It looks under `<layer>/<restructureDir ?? "i18n">/<langDir ?? "locales">/<file>`. With `restructureDir: false` in i18n 9, it resolves `langDir` from the layer's `srcDir` instead. Bare locale codes and layers in `node_modules` count toward source selection, but files in those packaged layers aren't linted automatically. A file the source locale shares with another locale is linted.
+
+Locales registered dynamically by another module aren't detected. Pass `glosslint.localeFiles` to select source files explicitly. When `localeFiles` is `false`, or there is no inferred or explicit selection, glosslint skips all locale files it detected, even if another ESLint config parses them.
 
 Each source locale file gets a parser by its extension:
 
@@ -133,7 +135,7 @@ Each warning names its fix. In every case below except the last two, the module 
 - **No `@nuxt/eslint`.** Run `npx nuxt module add eslint`, or set `glosslint.eslint: false` to keep only the glossary check.
 - **`eslint.config` is `false`.** `@nuxt/eslint` generates no config to join. Remove `config: false`, or set `glosslint.eslint: false` and spread `glosslint()` in your ESLint config, as in [Manual setup](#manual-setup).
 - **Your `eslint.config.*` already imports `glosslint/eslint`.** ESLint would reject a second copy. Remove `glosslint()` from your config to let the module configure it, or set `glosslint.eslint: false`.
-- **The glossary has problems.** The warning starts with `` `npx glosslint doctor` reports: `` and lists each problem with its fix. Run that command with `--fix` to fix the ones it can. The module still uses the glossary.
+- **The glossary has problems.** The warning starts with `` `npx glosslint doctor` reports: `` and lists each problem with its fix. Run that command with `--fix` to fix the ones it can. Fixable problems and example failures don't stop linting, but a blocking problem prevents the module from adding glosslint so the rest of ESLint can still run. Run `nuxt prepare` again after fixing it.
 - **No source locale.** `@nuxtjs/i18n` has several locales and no `defaultLocale`, or `sourceLocale` is not one of them. Set `i18n.defaultLocale`, or `glosslint.sourceLocale` to the locale your glossary is written in. Until then the module lints code only.
 
 Without `@nuxtjs/i18n`, or with `eslint: false`, the module says nothing about locales.

@@ -1,29 +1,28 @@
 import { resolve } from "node:path";
+import { inlineOptions, isRecord } from "./module-options.ts";
+
+const moduleName = "@nuxtjs/i18n";
 
 /** The `@nuxtjs/i18n` options glosslint reads from one layer. */
 interface LayerI18n {
-  restructureDir: string | undefined;
-  langDir: string | undefined;
-  defaultLocale: string | undefined;
+  langDir: string;
+  onlyLocales: unknown;
   locales: Array<{ code: string; files: string[] }>;
 }
 
 /** A local layer that configures `@nuxtjs/i18n`. */
 export interface I18nLayer {
-  rootDir: string;
+  packaged: boolean;
   i18n: LayerI18n;
 }
 
 /** A Nuxt layer as `nuxt.options._layers` holds it, reduced to what glosslint reads. */
 export interface NuxtLayerLike {
-  config: { rootDir: string; i18n?: unknown; modules?: unknown };
+  config: { rootDir: string; srcDir?: string; i18n?: unknown; modules?: unknown };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const optionalString = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
+  typeof value === "string" ? value : undefined;
 
 function filePath(file: unknown): string | undefined {
   if (typeof file === "string") return file;
@@ -31,7 +30,7 @@ function filePath(file: unknown): string | undefined {
 }
 
 function readLocale(locale: unknown): { code: string; files: string[] } | undefined {
-  // A locale written as a bare code has no file.
+  if (typeof locale === "string") return { code: locale, files: [] };
   if (!isRecord(locale) || typeof locale.code !== "string") return undefined;
   // `file` or `files`, each a path or `{ path }`.
   const given: unknown = locale.file ?? locale.files;
@@ -39,32 +38,42 @@ function readLocale(locale: unknown): { code: string; files: string[] } | undefi
   return { code: locale.code, files: files.filter((file) => file !== undefined) };
 }
 
-/** The layer's `i18n` key, else the options of `["@nuxtjs/i18n", { … }]` in its `modules`, as the module reads them. */
-function layerOptions(config: NuxtLayerLike["config"]): Record<string, unknown> | undefined {
-  if (isRecord(config.i18n)) return config.i18n;
-  if (!Array.isArray(config.modules)) return undefined;
-  for (const entry of config.modules)
-    if (Array.isArray(entry) && entry[0] === "@nuxtjs/i18n" && isRecord(entry[1])) return entry[1];
-  return undefined;
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** Nuxt Kit gives inline module options precedence for the effective default. */
+export function defaultLocaleOf(i18n: unknown, modules: unknown): string | undefined {
+  return optionalString(
+    inlineOptions(modules, moduleName).defaultLocale ??
+      (isRecord(i18n) ? i18n.defaultLocale : undefined),
+  );
 }
 
 /**
- * The layers whose `@nuxtjs/i18n` options glosslint reads: every local layer, the app first. A layer in
- * `node_modules` is a package whose locale files the app does not edit.
+ * i18n gives the layer's config key precedence over inline options when merging layer locales.
+ * Packaged layers contribute codes, but their files aren't edited by the app.
  */
 export function i18nLayers(layers: readonly NuxtLayerLike[]): I18nLayer[] {
   const result: I18nLayer[] = [];
   for (const { config } of layers) {
-    if (/[/\\]node_modules[/\\]/.test(config.rootDir)) continue;
-    const options = layerOptions(config);
-    if (!options) continue;
-    const locales = Array.isArray(options.locales) ? options.locales.map(readLocale) : [];
+    const inline = inlineOptions(config.modules, moduleName);
+    const options = isRecord(config.i18n) ? config.i18n : {};
+    const locales = [...list(options.locales), ...list(inline.locales)].map(readLocale);
+    const bundle = isRecord(options.bundle) ? options.bundle : {};
+    const inlineBundle = isRecord(inline.bundle) ? inline.bundle : {};
+    const onlyLocales = bundle.onlyLocales;
+    const restructureDir = options.restructureDir ?? inline.restructureDir;
+    const messages = optionalString(options.langDir ?? inline.langDir) ?? "locales";
     result.push({
-      rootDir: config.rootDir,
+      packaged: /[/\\]node_modules[/\\]/.test(config.rootDir),
       i18n: {
-        restructureDir: optionalString(options.restructureDir),
-        langDir: optionalString(options.langDir),
-        defaultLocale: optionalString(options.defaultLocale),
+        langDir:
+          restructureDir === false
+            ? resolve(config.rootDir, config.srcDir ?? "", messages)
+            : resolve(config.rootDir, optionalString(restructureDir) ?? "i18n", messages),
+        onlyLocales:
+          Array.isArray(onlyLocales) && Array.isArray(inlineBundle.onlyLocales)
+            ? [...onlyLocales, ...inlineBundle.onlyLocales]
+            : (onlyLocales ?? inlineBundle.onlyLocales),
         locales: locales.filter((locale) => locale !== undefined),
       },
     });
@@ -81,8 +90,18 @@ export type SourceLocale =
  * `sourceLocale` when given, else the app's `defaultLocale`, else the only locale there is. With several
  * locales and neither, glosslint cannot tell which files follow the glossary.
  */
-export function sourceLocaleOf(layers: readonly I18nLayer[], given?: string): SourceLocale {
-  const codes = [...new Set(layers.flatMap((layer) => layer.i18n.locales.map((l) => l.code)))];
+export function sourceLocaleOf(
+  layers: readonly I18nLayer[],
+  given: string | undefined,
+  defaultLocale: string | undefined,
+): SourceLocale {
+  const only = layers.map(({ i18n }) => i18n.onlyLocales).find((value) => value != null);
+  const include = (Array.isArray(only) ? only : [only]).filter(
+    (value) => typeof value === "string",
+  );
+  const codes = [
+    ...new Set(layers.flatMap(({ i18n }) => i18n.locales.map((locale) => locale.code))),
+  ].filter((code) => include.length === 0 || include.includes(code));
   if (given !== undefined) {
     if (codes.length === 0 || codes.includes(given)) return { locale: given };
     return {
@@ -92,8 +111,15 @@ export function sourceLocaleOf(layers: readonly I18nLayer[], given?: string): So
       },
     };
   }
-  const defaultLocale = layers.find((layer) => layer.i18n.defaultLocale)?.i18n.defaultLocale;
-  if (defaultLocale) return { locale: defaultLocale };
+  if (defaultLocale && codes.includes(defaultLocale)) return { locale: defaultLocale };
+  if (defaultLocale && codes.length > 0) {
+    return {
+      problem: {
+        why: `\`i18n.defaultLocale\` is "${defaultLocale}", which is not an active @nuxtjs/i18n locale, so glosslint lints code only.`,
+        fix: "Set `glosslint.sourceLocale` to the active locale your glossary is written in, or set `glosslint.localeFiles` explicitly.",
+      },
+    };
+  }
   if (codes.length === 1) return { locale: codes[0]! };
   if (codes.length === 0) return {};
   return {
@@ -115,14 +141,14 @@ export interface LocaleFiles {
  * defaults `i18n` and `locales` (9.x and 10.x). A file the source locale shares with another stays
  * linted.
  */
-export function localeFilesOf(layers: readonly I18nLayer[], sourceLocale: string): LocaleFiles {
+export function localeFilesOf(layers: readonly I18nLayer[], sourceLocale?: string): LocaleFiles {
   const source = new Set<string>();
   const translated = new Set<string>();
-  for (const { rootDir, i18n } of layers) {
-    const langDir = resolve(rootDir, i18n.restructureDir ?? "i18n", i18n.langDir ?? "locales");
+  for (const { packaged, i18n } of layers) {
+    if (packaged) continue;
     for (const locale of i18n.locales)
       for (const file of locale.files)
-        (locale.code === sourceLocale ? source : translated).add(resolve(langDir, file));
+        (locale.code === sourceLocale ? source : translated).add(resolve(i18n.langDir, file));
   }
   return { source: [...source], translated: [...translated].filter((file) => !source.has(file)) };
 }

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { hasNuxtModule } from "@nuxt/kit";
 import type { Nuxt } from "@nuxt/schema";
@@ -11,7 +11,8 @@ import { GlosslintConfigError } from "../errors.ts";
 import { formatDoctor } from "../format.ts";
 import { DEFAULT_GLOSSARY, readGlossary } from "../glossary.ts";
 import { type AddonModules, eslintAddon } from "./addon.ts";
-import { i18nLayers, localeFilesOf, sourceLocaleOf } from "./locales.ts";
+import { defaultLocaleOf, i18nLayers, localeFilesOf, sourceLocaleOf } from "./locales.ts";
+import { inlineOptions, isRecord } from "./module-options.ts";
 
 /** Options of the `glosslint/nuxt` module, under `glosslint` in `nuxt.config`. */
 export interface GlosslintNuxtOptions {
@@ -62,10 +63,17 @@ const ESLINT_CONFIGS = ["js", "mjs", "cjs", "ts", "mts", "cts"].map(
   (ext) => `eslint.config.${ext}`,
 );
 
-/** `@nuxt/eslint`'s options, which glosslint reads to find whether and where it generates a config. */
-function eslintModuleOptions(nuxt: Nuxt): { config?: unknown } {
-  const options: unknown = Reflect.get(nuxt.options, "eslint");
-  return typeof options === "object" && options !== null ? options : {};
+function findEslintConfig(rootDir: string): string | undefined {
+  let dir = rootDir;
+  for (;;) {
+    const config = ESLINT_CONFIGS.map((name) => join(dir, name)).find((file) =>
+      statSync(file, { throwIfNoEntry: false })?.isFile(),
+    );
+    if (config) return config;
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
 }
 
 function glossaryFile(nuxt: Nuxt, path: string): string | undefined {
@@ -74,9 +82,9 @@ function glossaryFile(nuxt: Nuxt, path: string): string | undefined {
 }
 
 /** Prints what `glosslint doctor` prints for the glossary when it has problems. */
-function checkGlossary(file: string, shown: string, given: boolean, logger: Logger): void {
+function checkGlossary(file: string, shown: string, given: boolean, logger: Logger): boolean {
   const result = readGlossary(readFileSync(file, "utf8"));
-  if (result.problems.length === 0) return;
+  if (result.problems.length === 0) return result.corpus !== undefined;
   const command = `npx glosslint doctor${given ? ` --glossary ${shown}` : ""}`;
   const report = formatDoctor({
     file: shown,
@@ -85,6 +93,7 @@ function checkGlossary(file: string, shown: string, given: boolean, logger: Logg
     rewritable: result.fixed !== undefined,
   });
   logger.warn(`\`${command}\` reports:\n\n${report}`);
+  return result.corpus !== undefined;
 }
 
 /**
@@ -134,11 +143,14 @@ export function setupGlosslint(
       return;
     }
     const shown = isAbsolute(path) ? path : toPosix(relative(rootDir, glossary));
-    checkGlossary(glossary, shown, options.glossary !== undefined, logger);
+    if (!checkGlossary(glossary, shown, options.glossary !== undefined, logger)) return;
   }
 
   if (options.eslint === false) return;
-  const eslintOptions = eslintModuleOptions(nuxt);
+  const eslintOptions: unknown = Reflect.get(nuxt.options, "eslint");
+  const eslintConfig = isRecord(eslintOptions) ? eslintOptions.config : undefined;
+  const inlineConfig = inlineOptions(nuxt.options.modules, "@nuxt/eslint").config;
+  const config = inlineConfig ?? eslintConfig;
   if (!hasNuxtModule("@nuxt/eslint", nuxt)) {
     logger.warn(
       warning(
@@ -148,7 +160,7 @@ export function setupGlosslint(
     );
     return;
   }
-  if (eslintOptions.config === false) {
+  if (config === false) {
     logger.warn(
       warning(
         "`eslint.config` is `false`, so @nuxt/eslint generates no ESLint config for glosslint to join.",
@@ -157,18 +169,12 @@ export function setupGlosslint(
     );
     return;
   }
-  const { config } = eslintOptions;
   // As @nuxt/eslint picks the folder its config's paths are relative to.
-  const configRoot =
-    (typeof config === "object" &&
-      config !== null &&
-      "rootDir" in config &&
-      typeof config.rootDir === "string" &&
-      config.rootDir) ||
-    rootDir;
-  const ownConfig = ESLINT_CONFIGS.map((name) => join(configRoot, name)).find((file) =>
-    existsSync(file),
-  );
+  const configDir =
+    (isRecord(inlineConfig) ? inlineConfig.rootDir : undefined) ??
+    (isRecord(config) && isRecord(eslintConfig) ? eslintConfig.rootDir : undefined);
+  const configRoot = (typeof configDir === "string" && configDir) || rootDir;
+  const ownConfig = findEslintConfig(rootDir);
   if (ownConfig && /["']glosslint\/eslint["']/.test(readFileSync(ownConfig, "utf8"))) {
     const shown = toPosix(relative(rootDir, ownConfig));
     logger.warn(
@@ -181,19 +187,26 @@ export function setupGlosslint(
   }
 
   const layers = hasNuxtModule("@nuxtjs/i18n", nuxt) ? i18nLayers(nuxt.options._layers) : [];
-  const source = sourceLocaleOf(layers, options.sourceLocale);
-  if (source.problem) logger.warn(warning(source.problem.why, source.problem.fix));
-  const files = source.locale
-    ? localeFilesOf(layers, source.locale)
-    : { source: [], translated: [] };
+  const source = sourceLocaleOf(
+    layers,
+    options.sourceLocale,
+    defaultLocaleOf(Reflect.get(nuxt.options, "i18n"), nuxt.options.modules),
+  );
+  if (source.problem && options.localeFiles === undefined)
+    logger.warn(warning(source.problem.why, source.problem.fix));
+  const files = localeFilesOf(layers, options.localeFiles === false ? undefined : source.locale);
   const glob = (file: string) => toPosix(relative(configRoot, file));
+  const localeFiles =
+    options.localeFiles === false ? [] : (options.localeFiles ?? files.source.map(glob));
+  const ignores = files.translated.map(glob);
+  if (ignores.length && source.locale === undefined && Array.isArray(options.localeFiles))
+    ignores.push(...options.localeFiles.map((pattern) => `!${pattern}`));
   const lint = typeof options.eslint === "object" ? options.eslint : {};
   const configs = eslintAddon({
     modules: { ...modules, corpus: corpus && pathToFileURL(corpus).href },
     glossary,
-    localeFiles:
-      options.localeFiles === false ? [] : (options.localeFiles ?? files.source.map(glob)),
-    ignores: files.translated.map(glob),
+    localeFiles,
+    ignores,
     files: lint.files,
     ignoreCallees: lint.ignoreCallees,
     identifierAvoid: lint.identifierAvoid,

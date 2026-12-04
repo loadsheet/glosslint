@@ -56,12 +56,16 @@ export function eslintAddon(input: AddonInput): AddonConfigs {
     { from: quoteSafe(input.modules.eslint), name: "default", as: "glosslint" },
   ];
   const configs: string[] = [];
+  const parserFiles = input.localeFiles.flatMap((pattern) => {
+    const group = /^(.*\.)\{([a-z0-9]+(?:,[a-z0-9]+)+)\}$/i.exec(pattern);
+    return group ? group[2]!.split(",").map((ext) => `${group[1]}${ext}`) : [pattern];
+  });
   const parsers = [
     ["jsonc", "glosslintJsoncParser", input.modules.jsoncParser],
     ["yaml", "glosslintYamlParser", input.modules.yamlParser],
   ] as const;
   for (const [kind, name, from] of parsers) {
-    const files = input.localeFiles.filter((file) => parserOf(file) === kind);
+    const files = parserFiles.filter((file) => parserOf(file) === kind);
     if (files.length === 0) continue;
     imports.push({ from: quoteSafe(from), name: "*", as: name });
     configs.push(
