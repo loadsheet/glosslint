@@ -11,7 +11,7 @@ const SKIP = /(?:^|\/)(?:node_modules|tests?|fixtures|__fixtures__)\//
 interface GitHubFile { owner: string, repo: string, ref: string, path: string }
 interface GitHubFolder { owner: string, repo: string, ref: string, dir: string }
 
-export type Parsed =
+type Parsed =
   | { file: GitHubFile }
   | { folder: GitHubFolder }
   | { url: string }

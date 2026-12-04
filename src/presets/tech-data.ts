@@ -2,15 +2,6 @@
 // Regenerate with `vp test presets-data -u`.
 import type { Term } from "../types.ts";
 
-/** How many entries each case-police dictionary has: 488 in all. */
-export const counts = {
-  abbreviates: 118,
-  brands: 30,
-  general: 18,
-  products: 13,
-  softwares: 309,
-};
-
 /** Spellings case-police also accepts that share a term's key, such as `AntDesign`. */
 export const allow: string[] = [
   "AntDesign",

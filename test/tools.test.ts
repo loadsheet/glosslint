@@ -4,7 +4,6 @@ import { defineCorpus } from "../src/corpus.ts";
 import { readGlossary } from "../src/glossary.ts";
 import tech from "../src/presets/tech.ts";
 import {
-  diglotMatch,
   explain,
   explainMatches,
   printCorpus,
@@ -12,7 +11,7 @@ import {
   toDiglotGlossary,
   toX18nGlossary,
 } from "../src/tools.ts";
-import type { Corpus } from "../src/types.ts";
+import type { Corpus, Term } from "../src/types.ts";
 import { bike, bikeTerms } from "./core/bike.ts";
 
 /** The corpus of a glossary file's text, which must have no problems. */
@@ -48,6 +47,15 @@ Translations:
 ## eBike
 Case: exact
 `;
+
+/** The `match` pattern `toDiglotGlossary` gives `term`, as a fr translate entry. */
+const diglotMatch = (term: Term) => {
+  const entry = toDiglotGlossary(
+    { ...bike, terms: [{ ...term, decisions: { fr: { decision: "translate" } } }] },
+    "fr",
+  )[0];
+  return entry!.entry.match!;
+};
 
 describe("testCorpus", () => {
   it("passes when bad examples are reported and good ones are not", () => {

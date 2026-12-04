@@ -160,7 +160,7 @@ function isKept(key: string, keep: ReadonlySet<string>): boolean {
  * paths, backtick code, scoped packages, repository refs, and camel, snake and slug tokens unless their
  * key is in `keep`.
  */
-export function mask(text: string, keep: ReadonlySet<string> = new Set()): string {
+function mask(text: string, keep: ReadonlySet<string> = new Set()): string {
   let out = blankAll(text, BACKTICKS);
   out = blankAll(out, CODE_SPAN);
   out = blankAll(out, PATH);

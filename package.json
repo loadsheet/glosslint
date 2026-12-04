@@ -110,7 +110,8 @@
     "check": "vp check && pnpm typecheck && pnpm lint:words",
     "check:doctor": "pnpm --filter glosslint-docs exec nuxt prepare && vite-doctor . --strict --max-warnings 0 --config doctor.config.json --baseline doctor-baseline.json --new-only",
     "update:doctor-baseline": "pnpm --filter glosslint-docs exec nuxt prepare && node scripts/update-doctor-baseline.mjs",
-    "ready": "vp fmt && pnpm build && pnpm check && pnpm check:doctor && pnpm test",
+    "ready": "vp fmt && pnpm build && pnpm check && pnpm check:doctor && pnpm knip && pnpm test",
+    "knip": "knip && knip --production --include exports,types,files --workspace .",
     "prepare": "vp config"
   },
   "dependencies": {
@@ -127,11 +128,11 @@
     "@nuxt/kit": "^4.7.0",
     "@nuxt/schema": "^4.7.0",
     "@types/node": "^26.6.10",
-    "@typescript/native": "npm:typescript@^7.0.2",
     "@x18n/core": "^0.1.14",
     "case-police": "2.2.1",
     "eslint": "^10.15.0",
     "eslint-vitest-rule-tester": "^3.2.0",
+    "knip": "^6.50.0",
     "oxlint": "1.94.0",
     "publint": "^0.3.25",
     "tsrs": "7.1.0-beta.tsrs5",

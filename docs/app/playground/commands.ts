@@ -77,7 +77,7 @@ function fromCli(finding: CliFinding, text: string): PlaygroundFinding {
 }
 
 /** `glosslint check docs`. */
-export function check(files: Files): CommandOutput {
+function check(files: Files): CommandOutput {
   const command = 'npx glosslint check docs'
   const loaded = corpusOr(files, command)
   if ('output' in loaded) return loaded.output

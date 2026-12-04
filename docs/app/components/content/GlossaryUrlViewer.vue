@@ -53,6 +53,7 @@ const kept = useWebStorage<string | null>(PASTED, null, storage, {
   flush: 'sync',
   onError: () => storage.removeItem(PASTED),
 })
+// `legacy` copies through a hidden textarea where the Clipboard API is missing, as on a page opened over plain http.
 const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
 // Only a drag that carries files is ours; a dragged word still drops into the search box. Every browser lists 'Files'
 // in the types during the drag, while VueUse's useDropZone skips its type check in Safari.

@@ -332,7 +332,7 @@ const endsWord = (text: string): boolean => /[A-Za-z0-9_]$/.test(text);
  * Source-locale `Forms` patterns join as they are. Where a spelling starts or ends with a character `\b`
  * can't border, such as the `#` of `C#` or the `é` of `café`, the pattern borders letters and digits instead.
  */
-export function diglotMatch(term: Term, sourceLocale = "en"): string {
+function diglotMatch(term: Term, sourceLocale = "en"): string {
   const exact = term.case === "exact";
   const forms = [term.term, ...(term.forms?.[sourceLocale] ?? [])];
   const others = [
