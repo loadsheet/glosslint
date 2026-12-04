@@ -106,7 +106,8 @@
     "test": "vp test",
     "test:dist": "vp test run --config test/dist.config.ts",
     "test:e2e": "vp test run --config test/e2e.config.ts",
-    "check": "vp check && pnpm typecheck",
+    "lint:words": "node src/cli.ts check README.md docs/content",
+    "check": "vp check && pnpm typecheck && pnpm lint:words",
     "ready": "vp fmt && pnpm build && pnpm check && pnpm test",
     "prepare": "vp config"
   },
