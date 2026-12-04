@@ -3,15 +3,16 @@
   "workspaces": {
     ".": {
       // The package entries in vite.config.ts (pack.entry), the vitest configs that `test:dist` and
-      // `test:e2e` run, and the tests.
+      // `test:e2e` run, and the tests. A `!` marks what `knip --production` uses. Only the two preset
+      // modules are entries: the `*-data.ts` files are internal and must be reached by imports.
       "entry": [
-        "src/{index,eslint,oxlint,x18n,nuxt,cli}.ts",
-        "src/presets/*.ts",
+        "src/{index,eslint,oxlint,x18n,nuxt,cli}.ts!",
+        "src/presets/{tech,inclusive}.ts!",
         "test/**/*.test.ts",
         "test/*.config.ts",
         "test/build-dist.ts",
       ],
-      "project": ["src/**/*.ts", "test/**/*.ts"],
+      "project": ["src/**/*.ts!", "test/**/*.ts"],
       // The tests read these as the projects and corpora a command runs on, by path.
       "ignore": ["test/fixtures/**"],
       "ignoreDependencies": [
