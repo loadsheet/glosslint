@@ -15,7 +15,7 @@ function displayPath(file: string): string {
 }
 
 /** The absolute path of a glossary: a string resolves from the current folder. */
-export function glossaryPath(path: string | URL = DEFAULT_GLOSSARY): string {
+function glossaryPath(path: string | URL = DEFAULT_GLOSSARY): string {
   return typeof path === "string" ? resolve(process.cwd(), path) : fileURLToPath(path);
 }
 

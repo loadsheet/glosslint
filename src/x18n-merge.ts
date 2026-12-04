@@ -11,7 +11,7 @@ export interface X18nMergeOptions {
 }
 
 /** A translation the file already has, kept over a different one from the glossary. */
-export interface X18nMergeConflict {
+interface X18nMergeConflict {
   /** The entry's `term`, as the file writes it. */
   term: string;
   locale: string;

@@ -121,7 +121,7 @@ const NAME_WRAPPERS = new Set([
   "BinaryExpression",
 ]);
 
-export function isSkippedAttribute(name: string | undefined): boolean {
+function isSkippedAttribute(name: string | undefined): boolean {
   if (name === undefined) return false;
   const lower = name.toLowerCase();
   return SKIPPED_ATTRIBUTES.has(lower) || lower.startsWith("data-");
@@ -150,7 +150,7 @@ function matchesCallee(name: string, patterns: readonly string[]): boolean {
 }
 
 /** The attribute or directive argument name of a Vue attribute. */
-export function attributeName(attribute: Node): string | undefined {
+function attributeName(attribute: Node): string | undefined {
   const key = nodeAt(attribute, "key");
   if (!key) return undefined;
   if (!attribute.directive) return stringAt(key, "rawName") ?? stringAt(key, "name");
@@ -161,7 +161,7 @@ export function attributeName(attribute: Node): string | undefined {
 }
 
 /** Whether a string literal or template literal sits where decision 7 says it is code. */
-export function isSkippedString(node: Node, ignoreCallees: readonly string[]): boolean {
+function isSkippedString(node: Node, ignoreCallees: readonly string[]): boolean {
   let child = node;
   let parent = node.parent;
   while (
@@ -220,10 +220,10 @@ function isTextKey(node: Node): boolean {
 }
 
 /** Decides the kind of a string from what the site builder knows about it. */
-export type Decide = (site: KindSite) => Classified;
+type Decide = (site: KindSite) => Classified;
 
 /** The name `kindOf` reads for a string: the key, variable, attribute or YAML key it belongs to. */
-export function stringName(node: Node): string | undefined {
+function stringName(node: Node): string | undefined {
   let child = node;
   let parent = node.parent;
   while (parent && NAME_WRAPPERS.has(parent.type)) {
@@ -268,7 +268,7 @@ const NEWLINES = ["\n", "\r"];
 const JSON_CONTROL = Array.from({ length: 0x20 }, (_, code) => String.fromCharCode(code));
 
 /** Builds the sites of a JS string literal or template literal, or none when it is skipped. */
-export function esSites(
+function esSites(
   node: Node,
   source: string,
   ignoreCallees: readonly string[],
@@ -353,7 +353,7 @@ function elementName(node: Node): string | undefined {
 }
 
 /** Builds the site of a Vue template text node. */
-export function textSite(node: Node, source: string, decide: Decide): Site | undefined {
+function textSite(node: Node, source: string, decide: Decide): Site | undefined {
   const text = stringAt(node, "value");
   if (text === undefined || text.trim() === "") return undefined;
   const raw = source.slice(node.range[0], node.range[1]);
@@ -368,7 +368,7 @@ export function textSite(node: Node, source: string, decide: Decide): Site | und
 }
 
 /** Builds the site of a static Vue attribute value. */
-export function attributeSite(attribute: Node, source: string, decide: Decide): Site | undefined {
+function attributeSite(attribute: Node, source: string, decide: Decide): Site | undefined {
   const value = nodeAt(attribute, "value");
   if (attribute.directive || !value || value.type !== "VLiteral") return undefined;
   const name = attributeName(attribute);
@@ -408,7 +408,7 @@ function yamlKeyName(node: Node): string | undefined {
 }
 
 /** Builds the site of a YAML string value; keys are never checked. */
-export function yamlSite(node: Node, decide: Decide): Site | undefined {
+function yamlSite(node: Node, decide: Decide): Site | undefined {
   const text = stringAt(node, "value");
   if (text === undefined || text.trim() === "") return undefined;
   const parent = node.parent;
@@ -455,7 +455,7 @@ function jsonKeyName(node: Node): string | undefined {
 }
 
 /** Builds the site of a JSON string value; keys are never checked. */
-export function jsonSite(node: Node, decide: Decide): Site | undefined {
+function jsonSite(node: Node, decide: Decide): Site | undefined {
   const text = stringAt(node, "value");
   const raw = stringAt(node, "raw");
   if (text === undefined || raw === undefined || text.trim() === "") return undefined;

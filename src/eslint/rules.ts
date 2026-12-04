@@ -15,7 +15,7 @@ import {
 } from "./sites.ts";
 
 /** What the rules need besides the corpus. */
-export interface RuleSettings {
+interface RuleSettings {
   /** Callees whose first argument is skipped, besides `t`, `$t`, `te` and `tm`. */
   ignoreCallees: readonly string[];
   /** Whether `identifier` reports avoid words too. */

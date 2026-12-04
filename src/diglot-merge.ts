@@ -16,9 +16,6 @@ import {
 import type { Node, YAMLMap } from "yaml";
 import { matchKey, text, X18nMergeError } from "./x18n-merge.ts";
 
-/** A diglot decision: keep the term as written, keep it with a gloss, or translate it. */
-export type DiglotDecision = "keep" | "keep-gloss" | "translate";
-
 /** One entry of a diglot glossary, `GlossaryEntry` in `@diglot/core`. */
 export type DiglotGlossaryEntry = {
   term: string;
@@ -31,12 +28,6 @@ export type DiglotGlossaryEntry = {
   | { decision: "translate"; target?: string; accept?: string[] }
   | { decision: "keep-gloss"; gloss: string }
 );
-
-/** A diglot glossary file, `Glossary` in `@diglot/core`. */
-export interface DiglotGlossary {
-  terms: DiglotGlossaryEntry[];
-  style?: string[];
-}
 
 /** One glossary term to merge into a diglot glossary. */
 export interface DiglotEntryInput {
