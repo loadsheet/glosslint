@@ -51,7 +51,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      # Vite Doctor, strict, fails on any error or warning. The docs app manifest comes from nuxt prepare, which install runs.
+      # Strict Vite Doctor blocks new warnings and errors across the workspace.
       - run: pnpm check:doctor
 
   # Vitest, on the latest Node 22, 24 and 26.

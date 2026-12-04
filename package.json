@@ -108,7 +108,8 @@
     "test:e2e": "vp test run --config test/e2e.config.ts",
     "lint:words": "node src/cli.ts check README.md docs/content",
     "check": "vp check && pnpm typecheck && pnpm lint:words",
-    "check:doctor": "vite-doctor . --strict --max-warnings 0 --config doctor.config.json --baseline doctor-baseline.json --new-only",
+    "check:doctor": "pnpm --filter glosslint-docs exec nuxt prepare && vite-doctor . --strict --max-warnings 0 --config doctor.config.json --baseline doctor-baseline.json --new-only",
+    "update:doctor-baseline": "pnpm --filter glosslint-docs exec nuxt prepare && node scripts/update-doctor-baseline.mjs",
     "ready": "vp fmt && pnpm build && pnpm check && pnpm check:doctor && pnpm test",
     "prepare": "vp config"
   },
