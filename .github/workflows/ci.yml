@@ -51,8 +51,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      # Vite Doctor fails on any error or warning in the docs app. Exceptions are documented at the affected lines.
-      - run: pnpm --filter glosslint-docs check:doctor
+      # Strict Vite Doctor blocks new warnings and errors across the workspace.
+      - run: pnpm check:doctor
 
   # Vitest, on the latest Node 22, 24 and 26.
   test:

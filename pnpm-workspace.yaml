@@ -9,7 +9,7 @@ minimumReleaseAgeExclude:
   - "vite-hub"
   - "@vite-hub/*"
   # vite-doctor checks the docs app (docs/check:doctor); words-with-agents publishes it.
-  - vite-doctor@0.3.1
+  - vite-doctor
   # The output layer glosslint shares with Doctor; words-with-agents publishes it.
   - readerly@0.1.0
 
