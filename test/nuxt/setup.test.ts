@@ -138,6 +138,9 @@ describe("glosslint/nuxt", () => {
 
   it("takes `sourceLocale`, `localeFiles` and the ESLint options", () => {
     const root = app();
+    expect(setup(root, { sourceLocale: "fr" }).configs?.configs[0]).toContain(
+      'files: ["i18n/locales/fr.yml"]',
+    );
     const { configs } = setup(root, {
       sourceLocale: "fr",
       localeFiles: ["content/fr/*.yml"],
@@ -147,7 +150,7 @@ describe("glosslint/nuxt", () => {
       `...glosslint(${JSON.stringify({
         glossary: join(root, ".agents/glossary.md"),
         files: ["app/**/*.vue", "content/fr/*.yml"],
-        ignores: ["i18n/locales/en.yml"],
+        ignores: ["i18n/locales/en.yml", "i18n/locales/fr.yml", "!content/fr/*.yml"],
         ignoreCallees: ["track"],
         identifierAvoid: true,
       })})`,

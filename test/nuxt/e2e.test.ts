@@ -129,6 +129,26 @@ describe("examples/nuxt", { timeout: 180_000 }, () => {
     },
   );
 
+  it.each(["defaultLocale", "onlyLocales"])(
+    "lets explicit locale globs override %s without dropping code findings",
+    (inference) => {
+      const dir = variant(inference, modules, yamlEverywhere, (config) => {
+        const explicit = config.replace(
+          "  i18n:",
+          '  glosslint: { localeFiles: ["i18n/locales/fr.{yml,yaml}"] },\n  i18n:',
+        );
+        return inference === "onlyLocales"
+          ? explicit.replace('defaultLocale: "en"', 'bundle: { onlyLocales: "en" }')
+          : explicit;
+      });
+      expect(lint(dir)).toEqual({
+        ...findings,
+        "i18n/locales/en.yml": [],
+        "i18n/locales/fr.yml": ["2 glosslint/avoid", "2 glosslint/term"],
+      });
+    },
+  );
+
   it("merges tuple locales and filters them before inferring the source", () => {
     const dir = variant(
       "tuple",

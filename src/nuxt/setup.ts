@@ -187,19 +187,21 @@ export function setupGlosslint(
   }
 
   const layers = hasNuxtModule("@nuxtjs/i18n", nuxt) ? i18nLayers(nuxt.options._layers) : [];
-  const source = sourceLocaleOf(
-    layers,
-    options.sourceLocale,
-    defaultLocaleOf(Reflect.get(nuxt.options, "i18n"), nuxt.options.modules),
-  );
-  if (source.problem && options.localeFiles === undefined)
-    logger.warn(warning(source.problem.why, source.problem.fix));
-  const files = localeFilesOf(layers, options.localeFiles === false ? undefined : source.locale);
+  const source =
+    options.localeFiles === undefined
+      ? sourceLocaleOf(
+          layers,
+          options.sourceLocale,
+          defaultLocaleOf(Reflect.get(nuxt.options, "i18n"), nuxt.options.modules),
+        )
+      : undefined;
+  if (source?.problem) logger.warn(warning(source.problem.why, source.problem.fix));
+  const files = localeFilesOf(layers, source?.locale);
   const glob = (file: string) => toPosix(relative(configRoot, file));
   const localeFiles =
     options.localeFiles === false ? [] : (options.localeFiles ?? files.source.map(glob));
   const ignores = files.translated.map(glob);
-  if (ignores.length && source.locale === undefined && Array.isArray(options.localeFiles))
+  if (ignores.length && Array.isArray(options.localeFiles))
     ignores.push(...options.localeFiles.map((pattern) => `!${pattern}`));
   const lint = typeof options.eslint === "object" ? options.eslint : {};
   const configs = eslintAddon({
