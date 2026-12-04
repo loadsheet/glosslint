@@ -79,7 +79,7 @@ const centre = () => size.value / 2
 const segment = () => props.length / (count - 1)
 
 function init() {
-  let dir = [0, 1]
+  let dir: readonly [number, number] = [0, 1]
   if (props.from && wallSize.value.width && !reduced) {
     const k = wallSize.value.width / 800
     const dx = (props.from[0] - props.anchor[0]) * k
@@ -91,17 +91,17 @@ function init() {
   // the stretched cord springs back toward the plug, so it buckles.
   const whip = reduced ? 0 : 26
   const recoil = reduced ? 0 : 11
-  const side = dir[1]! < 0 ? 1 : -1
+  const side = dir[1] < 0 ? 1 : -1
   knots = Array.from({ length: count }, (_, i) => {
-    const x = centre() + dir[0]! * segment() * i
-    const y = centre() + dir[1]! * segment() * i
+    const x = centre() + dir[0] * segment() * i
+    const y = centre() + dir[1] * segment() * i
     const f = i / (count - 1)
     const kick = whip * f ** 2
     return {
       x,
       y,
-      px: x + dir[1]! * side * kick + dir[0]! * recoil * f,
-      py: y - dir[0]! * side * kick + dir[1]! * recoil * f + kick * 0.4,
+      px: x + dir[1] * side * kick + dir[0] * recoil * f,
+      py: y - dir[0] * side * kick + dir[1] * recoil * f + kick * 0.4,
     }
   })
 }
@@ -122,8 +122,8 @@ const handDamping = 0.55
 // Speed the cord loses per second, as a rate. Heavy rubber: a swing dies out in about a second and a half.
 const drag = 4.5
 
-function moveHand(dt: number) {
-  const goal = reach(target!)
+function moveHand(dt: number, held: Point) {
+  const goal = reach(held)
   if (!hand || reduced) {
     hand = { ...goal, vx: 0, vy: 0 }
     return
@@ -181,7 +181,7 @@ function step(dt: number, t: number) {
   const sway = reduced ? 0 : Math.sin(t * 0.55) * 30 + Math.sin(t * 1.25 + 1) * 9
   const keep = Math.exp(-drag * dt)
   for (let i = 1; i < count; i++) {
-    const knot = knots[i]!
+    const knot = nth(knots, i)
     const vx = (knot.x - knot.px) * keep
     const vy = (knot.y - knot.py) * keep
     knot.px = knot.x
@@ -189,7 +189,7 @@ function step(dt: number, t: number) {
     knot.x += vx + sway * (i / count) * dt * dt
     knot.y += vy + gravity * dt * dt
   }
-  if (target) moveHand(dt)
+  if (target) moveHand(dt, target)
   else {
     hand = undefined
     search = 'away'
@@ -197,11 +197,11 @@ function step(dt: number, t: number) {
   const held = hand && feel({ x: hand.x, y: hand.y }, t)
   const length = segment()
   for (let pass = 0; pass < 24; pass++) {
-    Object.assign(knots[0]!, { x: centre(), y: centre() })
-    if (held) Object.assign(knots[count - 1]!, held)
+    Object.assign(nth(knots, 0), { x: centre(), y: centre() })
+    if (held) Object.assign(nth(knots, count - 1), held)
     for (let i = 0; i < count - 1; i++) {
-      const a = knots[i]!
-      const b = knots[i + 1]!
+      const a = nth(knots, i)
+      const b = nth(knots, i + 1)
       const dx = b.x - a.x
       const dy = b.y - a.y
       const d = Math.hypot(dx, dy) || 0.0001
@@ -221,14 +221,14 @@ function step(dt: number, t: number) {
   // end in the hand back and then from the plug out, takes it out, so the stub never grows.
   if (held) {
     for (let pass = 0; pass < 3; pass++) {
-      Object.assign(knots[count - 1]!, held)
-      for (let i = count - 2; i >= 0; i--) place(knots[i]!, knots[i + 1]!, length)
-      Object.assign(knots[0]!, { x: centre(), y: centre() })
-      for (let i = 1; i < count; i++) place(knots[i]!, knots[i - 1]!, length)
+      Object.assign(nth(knots, count - 1), held)
+      for (let i = count - 2; i >= 0; i--) place(nth(knots, i), nth(knots, i + 1), length)
+      Object.assign(nth(knots, 0), { x: centre(), y: centre() })
+      for (let i = 1; i < count; i++) place(nth(knots, i), nth(knots, i - 1), length)
     }
   }
   else {
-    for (let i = 1; i < count; i++) place(knots[i]!, knots[i - 1]!, length)
+    for (let i = 1; i < count; i++) place(nth(knots, i), nth(knots, i - 1), length)
   }
 }
 
@@ -243,7 +243,7 @@ function place(knot: Knot, from: Knot, length: number) {
 
 function measured() {
   let total = 0
-  for (let i = 0; i < count - 1; i++) total += Math.hypot(knots[i + 1]!.x - knots[i]!.x, knots[i + 1]!.y - knots[i]!.y)
+  for (let i = 0; i < count - 1; i++) total += Math.hypot(nth(knots, i + 1).x - nth(knots, i).x, nth(knots, i + 1).y - nth(knots, i).y)
   return total
 }
 
@@ -269,7 +269,7 @@ const strands = Array.from({ length: 9 }, (_, i) => ({
   spread: (Math.random() - 0.5) * 1.5,
   length: 0.55 + Math.random() * 0.45,
   curl: (Math.random() - 0.5) * 0.9,
-  color: ['#b8622a', '#d98545', '#8f4a1c'][i % 3]!,
+  color: nth(['#b8622a', '#d98545', '#8f4a1c'], i % 3),
 }))
 
 // How hot the torn end is, 0 to 1: it flares after each burst and cools back to a faint ember.
@@ -351,13 +351,13 @@ function draw() {
   drawGuide(ctx, dark)
   const trace = (from = 0) => {
     ctx.beginPath()
-    ctx.moveTo(knots[from]!.x, knots[from]!.y)
+    ctx.moveTo(nth(knots, from).x, nth(knots, from).y)
     for (let i = from + 1; i < count - 1; i++) {
-      const a = knots[i]!
-      const b = knots[i + 1]!
+      const a = nth(knots, i)
+      const b = nth(knots, i + 1)
       ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2)
     }
-    ctx.lineTo(knots[count - 1]!.x, knots[count - 1]!.y)
+    ctx.lineTo(nth(knots, count - 1).x, nth(knots, count - 1).y)
   }
 
   // A soft shadow on the wall, then the rubber: a dark rim, the jacket, and a sheen along its top.
@@ -395,18 +395,18 @@ function draw() {
   ctx.restore()
 
   // The strain relief where the cord leaves the plug: a short, thicker boot.
-  const boot = knots[1]!
+  const boot = nth(knots, 1)
   ctx.beginPath()
-  ctx.moveTo(knots[0]!.x, knots[0]!.y)
-  ctx.lineTo(knots[0]!.x + (boot.x - knots[0]!.x) * 0.7, knots[0]!.y + (boot.y - knots[0]!.y) * 0.7)
+  ctx.moveTo(nth(knots, 0).x, nth(knots, 0).y)
+  ctx.lineTo(nth(knots, 0).x + (boot.x - nth(knots, 0).x) * 0.7, nth(knots, 0).y + (boot.y - nth(knots, 0).y) * 0.7)
   ctx.strokeStyle = '#1a202c'
   ctx.lineWidth = width * 1.55
   ctx.lineCap = 'butt'
   ctx.stroke()
   ctx.lineCap = 'round'
 
-  const tip = knots[count - 1]!
-  const before = knots[count - 2]!
+  const tip = nth(knots, count - 1)
+  const before = nth(knots, count - 2)
   const angle = Math.atan2(tip.y - before.y, tip.x - before.x)
   const ux = Math.cos(angle)
   const uy = Math.sin(angle)
@@ -459,7 +459,7 @@ function drawGuide(ctx: CanvasRenderingContext2D, dark: boolean) {
   guideSince ||= now
   const alpha = reduced ? 1 : Math.min(1, Math.max(0, (now - guideSince - 900) / 400))
   if (!alpha) return
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   const dx = socket.x - tip.x
   const dy = socket.y - tip.y
   // The bow goes to the right of the line, away from the board.
@@ -493,7 +493,7 @@ function clip() {
 
 // The moment the cable tears out: the biggest burst, a white flash, and the cord whipping away.
 function snap(t: number) {
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   clip()
   const scale = Math.max(0.6, wallSize.value.width / 800)
   sparkField.burst(tip.x, tip.y, { count: 64, angle: -Math.PI / 2, spread: 1.6, speed: [260, 760], life: [0.35, 0.95], width: 2.6 })
@@ -506,9 +506,9 @@ function snap(t: number) {
 }
 
 function burst(t: number) {
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   clip()
-  const before = knots[count - 2]!
+  const before = nth(knots, count - 2)
   const angle = Math.atan2(tip.y - before.y, tip.x - before.x)
   // Sprayed out of the end, between where it points and straight down, turned a different way each time.
   const lean = Math.atan2(Math.sin(angle) + 0.7, Math.cos(angle)) + (Math.random() - 0.5) * 1.8
@@ -520,8 +520,8 @@ function burst(t: number) {
   if (!target) {
     for (let i = count - 3; i < count; i++) {
       const k = (i - count + 4) / 3
-      knots[i]!.px -= (Math.random() - 0.5) * 7 * k
-      knots[i]!.py += 3 * k
+      nth(knots, i).px -= (Math.random() - 0.5) * 7 * k
+      nth(knots, i).py += 3 * k
     }
   }
   // Every 3 to 6.5 seconds, and a long rest is followed by a shorter one: two rests in a row never pass 9.5 seconds,
@@ -534,7 +534,7 @@ let gap = 0
 let aftershock = 0
 
 function crackle() {
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   sparkField.burst(tip.x, tip.y, { count: 6 + Math.floor(Math.random() * 6), angle: -Math.PI / 2 + (Math.random() - 0.5) * 2, spread: 1, speed: [150, 420], life: [0.15, 0.35], width: 1.6, flash: { radius: 34, life: 0.07 } })
   aftershock = 0
 }
@@ -556,12 +556,12 @@ function zigzag(a: Point, b: Point, rough: number, detail: number) {
   for (let pass = 0; pass < detail; pass++) {
     const next: number[] = []
     for (let i = 0; i < points.length - 2; i += 2) {
-      const [x0, y0, x1, y1] = [points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!]
+      const [x0, y0, x1, y1] = [nth(points, i), nth(points, i + 1), nth(points, i + 2), nth(points, i + 3)]
       const d = Math.hypot(x1 - x0, y1 - y0) || 1
       const push = (Math.random() - 0.5) * 2 * offset
       next.push(x0, y0, (x0 + x1) / 2 - (y1 - y0) / d * push, (y0 + y1) / 2 + (x1 - x0) / d * push)
     }
-    next.push(points.at(-2)!, points.at(-1)!)
+    next.push(nth(points, points.length - 2), nth(points, points.length - 1))
     points = next
     offset /= 2
   }
@@ -579,23 +579,22 @@ function fromWall(point: [number, number]) {
 function nearness() {
   const socket = socketPoint()
   if (!socket || !target || search !== 'found') return 0
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   return Math.min(1, Math.max(0.2, 1 - (Math.hypot(socket.x - tip.x, socket.y - tip.y) - 10) / 30))
 }
 
 // The gap arcs more often, and thicker, the closer the end comes; between arcs it drops out for a frame or two.
-function reshapeArc(near: number) {
+function reshapeArc(near: number, socket: Point) {
   bolts = []
   if (near <= 0 || Math.random() > 0.4 + near * 0.6) return
-  const tip = knots[count - 1]!
-  const socket = fromWall(props.socket!)
+  const tip = nth(knots, count - 1)
   const main = zigzag(tip, socket, 0.28, 4)
   bolts.push(main)
   const length = Math.hypot(socket.x - tip.x, socket.y - tip.y)
   const heading = Math.atan2(socket.y - tip.y, socket.x - tip.x)
   for (let n = near > 0.6 ? 2 : 1; n > 0; n--) {
     const i = 2 * Math.floor(2 + Math.random() * (main.length / 2 - 4))
-    const from = { x: main[i]!, y: main[i + 1]! }
+    const from = { x: nth(main, i), y: nth(main, i + 1) }
     const turn = heading + (Math.random() - 0.5) * 2.2
     const reach = length * (0.2 + Math.random() * 0.3)
     bolts.push(zigzag(from, { x: from.x + Math.cos(turn) * reach, y: from.y + Math.sin(turn) * reach }, 0.3, 3))
@@ -603,7 +602,7 @@ function reshapeArc(near: number) {
 }
 
 function drawNeon(ctx: CanvasRenderingContext2D, dark: boolean, near: number) {
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   const s = Math.max(0.85, wallSize.value.width / 800)
   ctx.save()
   ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'
@@ -632,8 +631,8 @@ function drawNeon(ctx: CanvasRenderingContext2D, dark: boolean, near: number) {
   // The arc: a wide soft glow, the body, and a hot thin core; its forks drawn thinner.
   bolts.forEach((points, index) => {
     ctx.beginPath()
-    ctx.moveTo(points[0]!, points[1]!)
-    for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i]!, points[i + 1]!)
+    ctx.moveTo(nth(points, 0), nth(points, 1))
+    for (let i = 2; i < points.length; i += 2) ctx.lineTo(nth(points, i), nth(points, i + 1))
     const w = (index ? 0.8 : 1.5 + near * 0.7) * s
     const layers: [string, number][] = dark
       ? [['rgb(34 232 255 / 22%)', w * 5], ['rgb(46 230 255 / 85%)', w * 1.8], ['rgb(242 254 255)', w * 0.7]]
@@ -654,9 +653,10 @@ function drawSparks(dt: number, t: number) {
   // A bad contact: in the last moments before a burst the tip blinks on and off.
   flicker = snapped && nextBurst - t < flickerLead && Math.random() > 0.3 ? 0.55 + Math.random() * 0.45 : 0
   const near = nearness()
-  if (near <= 0) bolts = []
+  const socket = socketPoint()
+  if (near <= 0 || !socket) bolts = []
   else if (--reshape <= 0) {
-    reshapeArc(near)
+    reshapeArc(near, socket)
     reshape = 2 + Math.floor(Math.random() * 3)
   }
   const lit = sparkField.active || flicker > 0 || bolts.length > 0
@@ -725,11 +725,11 @@ function pointAt(event: PointerEvent) {
 
 function onDown(event: PointerEvent) {
   if (event.button !== 0 || pointerId !== undefined) return
-  end.value!.setPointerCapture(event.pointerId)
+  end.value?.setPointerCapture(event.pointerId)
   wireBox.update()
   pointerId = event.pointerId
   state.value = 'held'
-  const tip = knots[count - 1]!
+  const tip = nth(knots, count - 1)
   hand = { x: tip.x, y: tip.y, vx: 0, vy: 0 }
   target = pointAt(event)
   if (reduced) settle()

@@ -4,6 +4,7 @@
 // opens the same glossary. With neither, the page waits for a link and offers the basic example. A pasted or dropped
 // file opens without an address: its text stays in the tab's sessionStorage, so a private glossary never leaves the
 // browser and a reload keeps it. Share link copies a link that carries the text, compressed, in its #fragment.
+import type { ComponentPublicInstance } from 'vue'
 import { type GlossarySource, type LoadedGlossary, loadGlossary } from '~/glossary-viewer/model'
 // doctor-disable-next-line vueuse/no-nuxt-auto-import-collision -- aliased to useWebStorage, so it can't shadow an auto-import
 import { computedAsync, type StorageLike, unrefElement, useClipboard, useEventListener, useMediaQuery, useStorage as useWebStorage, useTimeoutFn } from '@vueuse/core'
@@ -22,7 +23,8 @@ const queried = () => text(route.query.repo) || text(route.query.url)
 
 const input = useTemplateRef<HTMLInputElement>('input')
 // The whole viewer takes a dropped file, so a second file replaces an open one even while the field is hidden.
-const viewer = useTemplateRef('viewer')
+const viewer = useTemplateRef<ComponentPublicInstance>('viewer')
+const viewerEl = () => unrefElement(viewer)
 const field = ref(queried())
 const loaded = ref('')
 const glossary = shallowRef<LoadedGlossary>()
@@ -56,19 +58,19 @@ const { copy, copied } = useClipboard({ copiedDuring: 2000, legacy: true })
 // in the types during the drag, while VueUse's useDropZone skips its type check in Safari.
 const dragging = shallowRef(false)
 const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
-useEventListener(viewer, 'dragover', (event: DragEvent) => {
+useEventListener(viewerEl, 'dragover', (event: DragEvent) => {
   if (!carriesFiles(event)) return
   event.preventDefault()
   dragging.value = true
 })
-useEventListener(viewer, 'dragleave', (event: DragEvent) => {
-  if (!unrefElement(viewer)?.contains(event.relatedTarget instanceof Node ? event.relatedTarget : null)) dragging.value = false
+useEventListener(viewerEl, 'dragleave', (event: DragEvent) => {
+  if (!viewerEl()?.contains(event.relatedTarget instanceof Node ? event.relatedTarget : null)) dragging.value = false
 })
-useEventListener(viewer, 'drop', (event: DragEvent) => {
+useEventListener(viewerEl, 'drop', (event: DragEvent) => {
   if (!carriesFiles(event)) return
   event.preventDefault()
   dragging.value = false
-  const file = event.dataTransfer!.files[0]
+  const file = event.dataTransfer?.files[0]
   if (file) void openFile(file)
 })
 const pastedText = shallowRef('')
@@ -154,7 +156,7 @@ function demo() {
   open()
 }
 
-const pick = (item: MessageItem) => item.file && run(() => readGitHubFile(item.file!))
+const pick = ({ file }: MessageItem) => file && run(() => readGitHubFile(file))
 
 // A link is one line. More than one line, or a Markdown heading, is the file itself.
 const isFile = (text: string) => /\n|^#{1,6}\s/.test(text.trim())
