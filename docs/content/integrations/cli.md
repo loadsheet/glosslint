@@ -27,7 +27,7 @@ Passing both `--corpus` and `--glossary` exits `2` with `GLOSSLINT_USAGE`. A mis
 
 | Command | What it does |
 | --- | --- |
-| `glosslint [check] [...paths] [--fix]` | Check Markdown, MDX, and text files, and write the autofixes into them with `--fix`. `check` is the default command. |
+| `glosslint [check] [...paths] [--fix] [--baseline [file]] [--update-baseline [file]]` | Check Markdown, MDX, and text files, and write the autofixes into them with `--fix`. `--update-baseline` records the findings and `--baseline` reports only new ones. `check` is the default command. |
 | `glosslint doctor [--glossary <path>] [--fix]` | Check `.agents/glossary.md` for format, value, and example problems, and rewrite fixable ones with `--fix`. |
 | `glosslint test` | Check every term's good and bad examples across the loaded corpus. |
 | `glosslint print [--format md\|json]` | Print the corpus as a Markdown glossary or as JSON. |
@@ -108,6 +108,19 @@ Fixed 2 findings in 1 of 270 files.
 ```
 
 With `--format json`, the summary also has `fixed`, the number of fixes written.
+
+## Adopt a large docs tree
+
+Pass `--update-baseline` to write the current findings to `.agents/glossary-baseline.json` and exit `0`, or give another file: `--update-baseline docs/.baseline.json`. Then pass `--baseline` (same default, or a file) to report only findings the baseline lacks:
+
+```sh
+npx glosslint check docs --update-baseline
+npx glosslint check docs --baseline
+```
+
+An entry is a file path relative to the current folder (with `/`), a rule code, the matched text and a count, so edits elsewhere in a file do not break it. A finding past the count is new and fails the run. The report counts suppressed findings and findings that no longer occur in the files checked. To shrink the baseline after a partial check, rerun with the full original paths and `--update-baseline` for the same file. An update replaces the entire snapshot, so updating from a partial check drops suppressions for files outside that check. With `--format json`, the summary has `baseline: { suppressed, stale }`.
+
+Write the baseline to a new file or replace a valid baseline. The destination cannot be a checked input or the glossary or corpus file. If the baseline is invalid, move it aside before regenerating it.
 
 ## doctor
 

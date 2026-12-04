@@ -184,7 +184,13 @@ export interface CliReport {
   /** Every finding, in file order. */
   findings: CliFinding[];
   /** How many files were read, how many findings each code has, and, after `--fix`, how many it fixed. */
-  summary: { files: number; findings: number; fixed?: number } & Record<FindingCode, number>;
+  summary: {
+    files: number;
+    findings: number;
+    fixed?: number;
+    /** With `--baseline`: findings it hid, and baselined findings that no longer occur. */
+    baseline?: { suppressed: number; stale: number };
+  } & Record<FindingCode, number>;
 }
 
 /** A corpus compiled for matching, from `createMatcher`. */
