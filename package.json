@@ -102,7 +102,7 @@
     "build": "vp pack",
     "lint": "vp lint",
     "fmt": "vp fmt",
-    "typecheck": "tsrs --noEmit",
+    "typecheck": "tsrs --noEmit && pnpm --filter glosslint-docs typecheck",
     "test": "vp test",
     "test:dist": "vp test run --config test/dist.config.ts",
     "test:e2e": "vp test run --config test/e2e.config.ts",
