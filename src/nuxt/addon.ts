@@ -1,5 +1,5 @@
 /** An import of the config `@nuxt/eslint` generates, as its `eslint:config:addons` hook takes it. */
-export interface AddonImport {
+interface AddonImport {
   from: string;
   name: string;
   as: string;

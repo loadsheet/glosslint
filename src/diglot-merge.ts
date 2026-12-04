@@ -211,7 +211,8 @@ function mergeEntry(doc: Document, map: YAMLMap, input: DiglotEntryInput): strin
   const { entry } = input;
   const changes: string[] = [];
   const set = (key: (typeof KEY_ORDER)[number], value: string | boolean | undefined) => {
-    const node = map.get(key, true);
+    // Typed as a scalar or nothing, though a hand-written entry can hold a map or a list there.
+    const node: unknown = map.get(key, true);
     const now = isScalar(node) ? node.value : node;
     if (value === undefined) {
       if (node === undefined) return false;
