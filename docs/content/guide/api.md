@@ -26,7 +26,7 @@ Reads a glossary Markdown file synchronously and returns a validated flat `Corpu
 function fromGlossaries(options?: { root?: string | URL }): GlossaryTree
 ```
 
-Reads every `.agents/glossary.md` under `root` (default `process.cwd()`), skipping `node_modules`, `.git`, and hidden folders. `files` lists them, `chainFor(file)` returns the glossaries that reach a file from the root to the nearest, and `corpusFor(file)` returns their merged corpus, the same object for every file with the same chain. Throws as `fromGlossary` does when a glossary cannot be loaded, and `GLOSSLINT_C009` for `<root>/.agents/glossary.md` when there is none. A tree with one glossary gives the corpus `fromGlossary` gives. See [A glossary per folder](/guide/glossary#a-glossary-per-folder).
+Reads every `.agents/glossary.md` under `root` (default `process.cwd()`), skipping `node_modules`, `.git`, and hidden folders. `files` lists them, `chainFor(file)` returns the glossaries that reach a file (a relative path resolves from `root`) from the root to the nearest, and `corpusFor(file)` returns their merged corpus, the same object for every file with the same chain. Throws as `fromGlossary` does when a glossary cannot be loaded, and `GLOSSLINT_C009` for `<root>/.agents/glossary.md` when there is none. A tree with one glossary gives the corpus `fromGlossary` gives. See [A glossary per folder](/guide/glossary#a-glossary-per-folder).
 
 ### doctorGlossaries
 

@@ -53,6 +53,7 @@ describe("fromGlossaries", () => {
       at(root, "", "packages/queue"),
     );
     expect(tree.chainFor(join(root, "packages/cron/index.ts"))).toEqual(at(root, ""));
+    expect(tree.chainFor("packages/queue/README.md")).toEqual(at(root, "", "packages/queue"));
   });
 
   it("applies a glossary to the folders it Covers, at the covered folder's depth", () => {
@@ -141,6 +142,17 @@ describe("fromGlossaries", () => {
     ]);
   });
 
+  it("drops a term above even when the glossary's own preset has it", () => {
+    const root = project({
+      "": "## Bitbucket\nWhat: Where the code lives.\n",
+      "packages/forge": "Presets: tech\n\n## Forge\nAvoid: bitbucket\n",
+    });
+    expect(names(root, "packages/forge/a.md")).not.toContain("Bitbucket");
+    expect(messages(root, "packages/forge/a.md", "Push to Bitbucket")).toEqual([
+      'Use "Forge" instead of "Bitbucket".',
+    ]);
+  });
+
   it("loads a preset once, so a term the root writes over it stays", () => {
     const root = project({
       "": "Presets: tech\n\n## GitHub\nWhat: Where the code lives.\n",
@@ -176,6 +188,15 @@ describe("Covers and Parent", () => {
       'GLOSSLINT_G006 3 "docs/*" in Covers is not a folder under the root.',
       'GLOSSLINT_G006 4 Parent is "root".',
     ]);
+    expect(
+      readGlossary("# Glossary\n\nCovers: C:/docs, C:\\docs, ..\\outside, .\n").problems.map(
+        (problem) => problem.why,
+      ),
+    ).toEqual([
+      '"C:/docs" in Covers is not a folder under the root.',
+      '"C:\\docs" in Covers is not a folder under the root.',
+      '"..\\outside" in Covers is not a folder under the root.',
+    ]);
   });
 });
 
@@ -202,6 +223,17 @@ describe("doctorGlossaries", () => {
         ],
       ],
     ]);
+  });
+
+  it("lists a dropped term once, at the glossary that drops it", () => {
+    const root = project({
+      "": "## Job\n",
+      pkg: "## Task\nAvoid: job\n",
+      "pkg/docs": "## Step\nAvoid: job\n",
+    });
+    expect(
+      doctorGlossaries({ root }).overrides.map((override) => `${override.kind} ${override.term}`),
+    ).toEqual(["drop Task"]);
   });
 
   it("lists each override of a glossary above", () => {

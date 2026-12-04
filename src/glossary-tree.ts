@@ -17,15 +17,18 @@ import type { Corpus, Term } from "./types.ts";
 import { termKey } from "./words.ts";
 
 /** The folders no scan walks into. */
-export const IGNORED_FOLDERS = ["**/node_modules/**", "**/.git/**"];
+const IGNORED_FOLDERS = ["**/node_modules/**", "**/.git/**"];
 
 /** The glossaries under a root, and the corpus each file gets from them. */
 export interface GlossaryTree {
   /** Every glossary found, as absolute paths, sorted. */
   readonly files: readonly string[];
-  /** The glossaries that apply to `file`, from the root to the nearest. */
+  /** The glossaries that apply to `file`, from the root to the nearest. A relative `file` resolves from the root. */
   chainFor(file: string): readonly string[];
-  /** The merged corpus of `file`'s chain: the same object for every file with the same chain. */
+  /**
+   * The merged corpus of `file`'s chain, resolved from the root as in `chainFor`: the same object for
+   * every file with the same chain.
+   */
   corpusFor(file: string): Corpus;
 }
 
@@ -64,6 +67,7 @@ function discover(root: string): string[] {
     cwd: root,
     absolute: true,
     ignore: IGNORED_FOLDERS,
+    followSymbolicLinks: false,
   })
     .map((file) => resolve(file))
     .sort();
@@ -115,13 +119,23 @@ function merge(layers: readonly GlossaryLayer[]): Corpus {
   let parts: Corpus[] = [];
   const loaded = new Set<Corpus>();
   for (const layer of layers) {
-    const drops = new Set(layer.own.terms.flatMap(avoidWords).map(termKey));
-    if (parts.length > 0 && drops.size > 0) {
+    const inherited = new Set(
+      defineCorpus({ extends: parts }).terms.map((term) => termKey(term.term)),
+    );
+    const drops = new Set(
+      layer.own.terms
+        .flatMap(avoidWords)
+        .map(termKey)
+        .filter((key) => inherited.has(key)),
+    );
+    parts.push(...layer.presets.filter((preset) => !loaded.has(preset)));
+    for (const preset of layer.presets) loaded.add(preset);
+    // After the new presets, so a preset of this glossary cannot bring back a term it drops.
+    if (drops.size > 0) {
       const above = defineCorpus({ extends: parts });
       parts = [{ ...above, terms: above.terms.filter((term) => !drops.has(termKey(term.term))) }];
     }
-    parts.push(...layer.presets.filter((preset) => !loaded.has(preset)), layer.own);
-    for (const preset of layer.presets) loaded.add(preset);
+    parts.push(layer.own);
   }
   return defineCorpus({ extends: parts });
 }
@@ -137,7 +151,7 @@ export function fromGlossaries(options: { root?: string | URL } = {}): GlossaryT
   const files = found.length > 0 ? found : [join(root, DEFAULT_GLOSSARY)];
   const nodes = files.map((file) => nodeOf(root, file, loadGlossary(file).layer));
   const corpora = new Map<string, Corpus>();
-  const chainOf = (file: string) => reach(nodes, resolve(file)).map((entry) => entry.node);
+  const chainOf = (file: string) => reach(nodes, resolve(root, file)).map((entry) => entry.node);
   return {
     files,
     chainFor: (file) => chainOf(file).map((node) => node.file),
@@ -152,6 +166,16 @@ export function fromGlossaries(options: { root?: string | URL } = {}): GlossaryT
       return corpus;
     },
   };
+}
+
+/** The own terms a chain leaves in effect, by key, with the glossary that defines each. */
+function inherited(chain: readonly { node: Node }[]): Map<string, { node: Node; term: Term }> {
+  const terms = new Map<string, { node: Node; term: Term }>();
+  for (const { node } of chain) {
+    for (const word of node.layer.own.terms.flatMap(avoidWords)) terms.delete(termKey(word));
+    for (const term of node.layer.own.terms) terms.set(termKey(term.term), { node, term });
+  }
+  return terms;
 }
 
 /**
@@ -176,52 +200,56 @@ export function doctorGlossaries(options: { root?: string | URL } = {}): {
     const report = reports.find((entry) => entry.file === node.file)!;
     const line = (term: Term) => node.layer.lines.get(term)!;
     for (const scope of node.scopes) {
-      for (const { node: other, depth } of reach(nodes, scope.folder)) {
-        if (other === node) continue;
-        const theirs = new Map(other.layer.own.terms.map((term) => [termKey(term.term), term]));
-        const at = (term: Term) => ({
-          file: other.file,
-          line: other.layer.lines.get(term)!,
-          term: term.term,
-        });
+      const reached = reach(nodes, scope.folder);
+      for (const { node: other, depth } of reached) {
+        if (other === node || depth < scope.depth || other.file > node.file) continue;
+        const theirs = new Set(other.layer.own.terms.map((term) => termKey(term.term)));
         for (const term of node.layer.own.terms) {
-          const same = theirs.get(termKey(term.term));
-          if (depth === scope.depth) {
-            const key = `${other.file}\n${node.file}\n${termKey(term.term)}`;
-            if (!same || other.file > node.file || seen.has(key)) continue;
-            seen.add(key);
-            report.problems.push({
-              code: GLOSSARY_PROBLEMS.sameDepth,
-              line: line(term),
-              why: `"${term.term}" is also a term of ${shown(other.file)}, and both glossaries reach ${shown(scope.folder) || "the root"} at the same depth, so neither is nearer.`,
-              fix: "Define the term in one of the two glossaries, or remove the `Covers` entry that makes them meet.",
-              fixable: false,
-              term: term.term,
-            });
-            continue;
-          }
-          const found: [GlossaryOverride["kind"], Term][] = [];
-          if (same) found.push(["term", same]);
-          for (const word of avoidWords(term)) {
-            const dropped = theirs.get(termKey(word));
-            if (dropped) found.push(["drop", dropped]);
-          }
-          for (const above of other.layer.own.terms)
-            if (avoidWords(above).some((word) => termKey(word) === termKey(term.term)))
+          const key = `${other.file}\n${node.file}\n${termKey(term.term)}`;
+          if (!theirs.has(termKey(term.term)) || seen.has(key)) continue;
+          seen.add(key);
+          report.problems.push({
+            code: GLOSSARY_PROBLEMS.sameDepth,
+            line: line(term),
+            why: `"${term.term}" is also a term of ${shown(other.file)}, and both glossaries reach ${shown(scope.folder) || "the root"} at the same depth, so neither is nearer.`,
+            fix: "Define the term in one of the two glossaries, or remove the `Covers` entry that makes them meet.",
+            fixable: false,
+            term: term.term,
+          });
+        }
+      }
+      const terms = inherited(reached.filter((entry) => entry.depth < scope.depth));
+      for (const term of node.layer.own.terms) {
+        const found: [GlossaryOverride["kind"], { node: Node; term: Term } | undefined][] = [
+          ["term", terms.get(termKey(term.term))],
+          ...avoidWords(term).map(
+            (word): [GlossaryOverride["kind"], { node: Node; term: Term } | undefined] => [
+              "drop",
+              terms.get(termKey(word)),
+            ],
+          ),
+        ];
+        if (!terms.has(termKey(term.term)))
+          for (const above of terms.values())
+            if (avoidWords(above.term).some((word) => termKey(word) === termKey(term.term)))
               found.push(["unavoid", above]);
-          for (const [kind, above] of found) {
-            const override = {
-              kind,
-              file: node.file,
-              line: line(term),
-              term: term.term,
-              over: at(above),
-            };
-            const key = JSON.stringify(override);
-            if (seen.has(key)) continue;
-            seen.add(key);
-            overrides.push(override);
-          }
+        for (const [kind, above] of found) {
+          if (!above) continue;
+          const override = {
+            kind,
+            file: node.file,
+            line: line(term),
+            term: term.term,
+            over: {
+              file: above.node.file,
+              line: above.node.layer.lines.get(above.term)!,
+              term: above.term.term,
+            },
+          };
+          const key = JSON.stringify(override);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          overrides.push(override);
         }
       }
     }

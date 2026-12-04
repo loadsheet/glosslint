@@ -13,7 +13,6 @@ import { isBareSpecifier, resolveCorpusModule } from "./corpus-module.ts";
 import { formatDoctor, formatFindings, formatFixed, toJson } from "./format.ts";
 import { DEFAULT_GLOSSARY, GLOSSARY_PROBLEMS, readGlossary } from "./glossary.ts";
 import type { GlossaryProblem } from "./glossary.ts";
-import { IGNORED_FOLDERS } from "./glossary-tree.ts";
 import { createMatcher } from "./matcher.ts";
 import { toPosix } from "./posix.ts";
 import { createStyle } from "./style.ts";
@@ -289,7 +288,7 @@ export async function collectFiles(
     for (const file of await glob(patterns, {
       cwd,
       absolute: true,
-      ignore: IGNORED_FOLDERS,
+      ignore: ["**/node_modules/**", "**/.git/**"],
     }))
       files.add(resolve(file));
   return [...files].sort((a, b) => displayPath(cwd, a).localeCompare(displayPath(cwd, b)));

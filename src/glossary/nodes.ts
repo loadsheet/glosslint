@@ -86,12 +86,13 @@ export function formPattern(form: string): string | undefined {
 }
 
 /**
- * A `Covers` item as a folder relative to the root, without `./` or a trailing `/`, or `undefined` when it
- * is absolute, climbs out with `..`, or is a glob.
+ * A `Covers` item as a folder relative to the root with `/` separators, `""` for the root itself, or
+ * `undefined` when it is rooted or names a drive, climbs out with `..`, or is a glob.
  */
 export function coveredFolder(text: string): string | undefined {
-  const parts = text.split("/").filter((part) => part !== "" && part !== ".");
-  if (text.startsWith("/") || parts.length === 0) return undefined;
+  const path = text.replaceAll("\\", "/");
+  if (path.startsWith("/") || /^[A-Za-z]:/.test(path)) return undefined;
+  const parts = path.split("/").filter((part) => part !== "" && part !== ".");
   if (parts.some((part) => part === ".." || /[*?[\]{}]/.test(part))) return undefined;
   return parts.join("/");
 }
