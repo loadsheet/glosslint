@@ -1,5 +1,5 @@
 // The glossary format without a file system, so a browser can read a glossary too. `glossary.ts` adds the file.
-import { defineCorpus, distance, nearest, quoteList } from "./corpus.ts";
+import { defineCorpus, distance, isOneOf, nearest, quoteList } from "./corpus.ts";
 import inclusive from "./presets/inclusive.ts";
 import tech from "./presets/tech.ts";
 import { literalTarget, testCorpus } from "./tools.ts";
@@ -758,7 +758,7 @@ class Reader {
       bad(node.line, `${name} is empty.`, `Write a value after "${name}:", or remove the field.`);
       return;
     }
-    if (name === "Case" && !CASE_MODES.includes(node.value as CaseMode))
+    if (name === "Case" && !isOneOf(CASE_MODES, node.value))
       bad(node.line, `Case is "${node.value}".`, `Use ${quoteList(CASE_MODES)}.`);
     const locales = new Map<string, string>();
     for (const item of node.items) {
@@ -903,7 +903,8 @@ function patternError(source: string): string | undefined {
     new RegExp(source, "u");
     return undefined;
   } catch (error) {
-    return `${(error as Error).message}.`;
+    // `new RegExp` throws only a SyntaxError.
+    return `${(error as SyntaxError).message}.`;
   }
 }
 
@@ -1006,8 +1007,8 @@ function buildTerm(node: TermNode): Term {
   if (patterns.length) term.patterns = Object.fromEntries(patterns);
   const hints = localeItems(items("Hints"));
   if (hints.length) term.hints = Object.fromEntries(hints);
-  const mode = field("Case")?.value as CaseMode | undefined;
-  if (mode) term.case = mode;
+  const mode = field("Case")?.value;
+  if (isOneOf(CASE_MODES, mode)) term.case = mode;
   // Casing without Case makes the term `context`, as in defineCorpus, whatever its name.
   else if (!term.casing && isExactName(node.name)) term.case = "exact";
   return term;
@@ -1026,6 +1027,7 @@ function parseCasing(pairs: readonly string[]): Casing {
   const casing: Casing = {};
   for (const pair of pairs) {
     const [, kind, style] = CASING.exec(pair)!;
+    // CASING matched, so its groups hold one of their alternatives.
     casing[kind as CasingKind] = style as CaseStyle;
   }
   return casing;

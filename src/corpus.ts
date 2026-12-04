@@ -108,9 +108,7 @@ function isList(value: unknown): value is unknown[] {
 }
 
 function isStringList(value: unknown): value is string[] {
-  return (
-    isList(value) && value.every((item) => typeof item === "string" && item.trim() !== "")
-  );
+  return isList(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
 }
 
 function checkStringList(value: unknown, field: string, fail: Fail): void {
@@ -158,7 +156,7 @@ function checkDecisions(value: unknown, fail: Fail): void {
 }
 
 /** Whether `value` is one of `values`, read from input whose type nobody checked. */
-function isOneOf<T>(values: readonly T[], value: unknown): value is T {
+export function isOneOf<T>(values: readonly T[], value: unknown): value is T {
   return values.some((item) => item === value);
 }
 
@@ -210,9 +208,7 @@ function checkTerm(term: Term, index: number): void {
     );
   checkCasing(input.casing, `term "${name}"`, fail);
   if (input.skip !== undefined) {
-    const bad = isList(input.skip)
-      ? input.skip.find((item) => !isOneOf(SKIPS, item))
-      : input.skip;
+    const bad = isList(input.skip) ? input.skip.find((item) => !isOneOf(SKIPS, item)) : input.skip;
     if (!isList(input.skip) || bad !== undefined)
       fail(
         CONFIG_ERRORS.badSkip,

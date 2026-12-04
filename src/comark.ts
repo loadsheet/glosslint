@@ -198,7 +198,8 @@ function yamlProps(
 ): ComarkProp | undefined {
   const entry = YAML_ENTRY.exec(line);
   if (!entry) return undefined;
-  const [, space, name, raw] = entry as unknown as [string, string, string, string];
+  // The three groups are not optional, so a match fills each one.
+  const [space, name, raw] = entry.slice(1) as [string, string, string];
   indent.value ??= space.length;
   if (space.length !== indent.value || raw === "" || /^[|>[{&*!]/.test(raw)) return undefined;
   let start = line.indexOf(raw, space.length + name.length + 1);

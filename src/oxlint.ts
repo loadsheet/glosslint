@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import type { Rule } from "eslint";
 import { type Binding, createRules } from "./eslint/rules.ts";
 import { DEFAULT_IGNORE_CALLEES } from "./eslint/sites.ts";
 import { DEFAULT_GLOSSARY, fromGlossary } from "./glossary.ts";
@@ -25,12 +26,6 @@ export interface GlosslintOxlintPlugin {
   rules: Record<"term" | "avoid" | "comment" | "identifier", OxlintRule>;
 }
 
-/** What `bind` reads from Oxlint's rule context. */
-interface OxlintContext {
-  cwd: string;
-  settings: { glosslint?: GlosslintOxlintSettings };
-}
-
 // Read once per path and kept for the process: Oxlint has no hook that runs before the first file.
 const corpora = new Map<string, Corpus>();
 
@@ -43,9 +38,9 @@ function corpusAt(file: string): Corpus {
   return corpus;
 }
 
-function bind(context: unknown): Binding {
-  const { cwd, settings } = context as OxlintContext;
-  const options = settings.glosslint ?? {};
+function bind({ cwd, settings }: Rule.RuleContext): Binding {
+  // Oxlint passes `.oxlintrc.json`'s settings on unchecked; this is the shape the docs give them.
+  const options = (settings.glosslint ?? {}) as GlosslintOxlintSettings;
   return {
     corpus: corpusAt(resolve(cwd, options.glossary ?? DEFAULT_GLOSSARY)),
     settings: {
