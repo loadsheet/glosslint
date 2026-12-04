@@ -45,16 +45,14 @@ const rulesOpen = ref(false)
 const q = computed(() => query.value.trim().toLowerCase())
 
 const shownProblems = computed(() => (props.glossary?.problems ?? []).filter(problem => props.problems === 'all' || isBlocking(problem)))
-const hints = computed(() => props.glossary ? ruleHints(props.glossary) : {})
 const rules = computed(() => {
   if (!props.glossary) return []
   const { fields, extra } = props.glossary
-  return (['Presets', 'Allow', 'Casing'] as const).filter(name => fields[name]).map(name => ({
-    name,
-    value: fields[name]!,
-    more: name === 'Presets' && extra.length ? `+${extra.length}` : '',
-    hint: hints.value[name],
-  }))
+  const hints = ruleHints(props.glossary)
+  return (['Presets', 'Allow', 'Casing'] as const).flatMap((name) => {
+    const value = fields[name]
+    return value ? [{ name, value, more: name === 'Presets' && extra.length ? `+${extra.length}` : '', hint: hints[name] }] : []
+  })
 })
 
 // More than 40 terms read better under their first letter.
@@ -63,7 +61,7 @@ const groups = computed(() => {
   if (own.length <= 40) return [{ letter: '', terms: own }]
   const byLetter = new Map<string, Term[]>()
   for (const term of own) {
-    const letter = term.term[0]!.toUpperCase()
+    const letter = term.term.charAt(0).toUpperCase()
     byLetter.set(letter, [...byLetter.get(letter) ?? [], term])
   }
   return [...byLetter].map(([letter, terms]) => ({ letter, terms }))

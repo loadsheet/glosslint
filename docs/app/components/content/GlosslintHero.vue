@@ -32,7 +32,7 @@ function onTabKey(event: KeyboardEvent, index: number) {
   if (next === undefined) return
   event.preventDefault()
   const target = (next + tabs.length) % tabs.length
-  tab.value = tabs[target]!.slot
+  tab.value = nth(tabs, target).slot
   tabButtons.value[target]?.focus()
 }
 
@@ -46,6 +46,8 @@ const nails: Record<Side, { x: number, y: number, slot: number }> = {
   right: { x: 728, y: 30, slot: -20 },
 }
 const sides: Side[] = ['left', 'right']
+// The template reads these through functions: vue-tsc adds `.value` to a plain object that a `v-if` also reads.
+function nailAt(side: Side) { return nails[side] }
 const other = (side: Side): Side => side === 'left' ? 'right' : 'left'
 
 // Each click turns a nail a third of the way round; six clicks, two full turns, pull it out.
@@ -62,6 +64,8 @@ const plugReach = 24
 
 const turns = reactive<Record<Side, number>>({ left: 0, right: 0 })
 const out = reactive<Record<Side, boolean>>({ left: false, right: false })
+function turnsOf(side: Side) { return turns[side] }
+function isOut(side: Side) { return out[side] }
 const pivot = ref<Side>()
 const angle = ref(0)
 const state = ref<HeroState>('hung-live')
@@ -224,6 +228,7 @@ const throwable = useThrowable(fallenSign, {
   onLatch: () => hangBack(),
   onImpact: squash,
 })
+const { dragging } = throwable
 
 // It hits the floor: it squashes about its bottom edge, harder the faster it came down, and springs back.
 function squash(speed: number) {
@@ -274,11 +279,11 @@ async function fall() {
   // copy turns about its bottom middle, so the turn about the nail becomes that turn plus a shift.
   const scale = width / 760
   const nail = pivot.value ? nails[pivot.value] : { x: 380, y: 200 }
-  const toNail = [nail.x * scale - width / 2, nail.y * scale - height]
+  const toNail: readonly [number, number] = [nail.x * scale - width / 2, nail.y * scale - height]
   const r = angle.value * Math.PI / 180
-  const turned = [toNail[0]! * Math.cos(r) - toNail[1]! * Math.sin(r), toNail[0]! * Math.sin(r) + toNail[1]! * Math.cos(r)]
-  const x = rect.left - left + toNail[0]! - turned[0]!
-  const y = rect.top - (windowHeight.value - height) + toNail[1]! - turned[1]!
+  const turned: readonly [number, number] = [toNail[0] * Math.cos(r) - toNail[1] * Math.sin(r), toNail[0] * Math.sin(r) + toNail[1] * Math.cos(r)]
+  const x = rect.left - left + toNail[0] - turned[0]
+  const y = rect.top - (windowHeight.value - height) + toNail[1] - turned[1]
   const duration = Math.min(1400, Math.max(650, 480 + Math.sqrt(Math.abs(y)) * 22))
   // It hits the floor, squashes flat about its bottom edge, bounces once, stretching as it leaves, and lands again.
   const landed = el.animate([
@@ -485,7 +490,7 @@ useEventListener('resize', onResize, { passive: true })
 
       <!-- The wall behind the sign: the nail holes and the outlet, which show once the sign is gone. -->
       <svg class="gl-wall-layer" viewBox="0 0 800 480" aria-hidden="true">
-        <circle v-for="side in sides" :key="side" :cx="nails[side].x" :cy="nails[side].y" r="2.4" class="gl-wall-hole" />
+        <circle v-for="side in sides" :key="side" :cx="nailAt(side).x" :cy="nailAt(side).y" r="2.4" class="gl-wall-hole" />
         <g class="gl-outlet">
           <rect x="767" y="420" width="30" height="50" rx="4.5" class="gl-outlet-plate" />
           <g v-for="y in [433, 455]" :key="y" :transform="`translate(782 ${y})`">
@@ -503,9 +508,9 @@ useEventListener('resize', onResize, { passive: true })
       </div>
 
       <!-- Where the fallen sign hangs, shown while it is held. -->
-      <div v-if="fallen" :class="['gl-ghost', `is-${reach}`, { 'is-shown': throwable.dragging.value }]" aria-hidden="true">
+      <div v-if="fallen" :class="['gl-ghost', `is-${reach}`, { 'is-shown': dragging }]" aria-hidden="true">
         <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
-        <span v-for="side in sides" :key="side" class="gl-ghost-hole" :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }" />
+        <span v-for="side in sides" :key="side" class="gl-ghost-hole" :style="{ left: `${nailAt(side).x / 7.6}%`, top: `${nailAt(side).y / 4}%` }" />
         <span class="gl-ghost-label">{{ reach === 'ready' ? 'Let go to hang it' : 'Hang it here' }}</span>
       </div>
 
@@ -541,22 +546,22 @@ useEventListener('resize', onResize, { passive: true })
 
       <template v-for="side in sides" :key="side">
         <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
-        <button :style="{ left: `${nails[side].x / 8}%`, top: `${nails[side].y / 4.8}%` }"
-          v-if="!out[side] && !fallen"
+        <button :style="{ left: `${nailAt(side).x / 8}%`, top: `${nailAt(side).y / 4.8}%` }"
+          v-if="!isOut(side) && !fallen"
           :ref="el => setNailButton(side, el)"
           type="button"
           data-motion="none"
           :class="['gl-nail', `gl-nail-${side}`]"
-          :aria-label="`Loosen the ${side} nail (${turnsToDrop - turns[side]} ${turnsToDrop - turns[side] === 1 ? 'turn' : 'turns'} left)`"
+          :aria-label="`Loosen the ${side} nail (${turnsToDrop - turnsOf(side)} ${turnsToDrop - turnsOf(side) === 1 ? 'turn' : 'turns'} left)`"
           @click="loosen(side)"
         >
           <svg viewBox="-18 -18 36 36" aria-hidden="true">
-            <circle cx="0.8" cy="2.2" r="10" class="gl-nail-shadow" :opacity="0.5 + turns[side] * 0.05" :transform="`translate(${turns[side] * 0.25} ${turns[side] * 0.4})`" />
+            <circle cx="0.8" cy="2.2" r="10" class="gl-nail-shadow" :opacity="0.5 + turnsOf(side) * 0.05" :transform="`translate(${turnsOf(side) * 0.25} ${turnsOf(side) * 0.4})`" />
             <circle r="9.5" class="gl-nail-metal" />
             <path d="M -6.6 -4.2 A 7.8 7.8 0 0 1 2.2 -7.5" class="gl-nail-shine" />
             <circle r="9.5" class="gl-nail-rim" />
             <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
-            <path d="M -6 0 L 6 0" class="gl-nail-slot" :style="{ rotate: `${nails[side].slot - turns[side] * degreesPerTurn}deg` }" />
+            <path d="M -6 0 L 6 0" class="gl-nail-slot" :style="{ rotate: `${nailAt(side).slot - turnsOf(side) * degreesPerTurn}deg` }" />
           </svg>
         </button>
       </template>
@@ -582,7 +587,7 @@ useEventListener('resize', onResize, { passive: true })
           <GlosslintSign :lit="powered" :was-lit="fellLit" />
           <span class="gl-grommet" />
           <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
-          <span :style="{ left: `${nails[side].x / 7.6}%`, top: `${nails[side].y / 4}%` }"
+          <span :style="{ left: `${nailAt(side).x / 7.6}%`, top: `${nailAt(side).y / 4}%` }"
             v-for="side in sides"
             :key="side"
             class="gl-hole-mark"

@@ -9,6 +9,7 @@
     "dev": "nuxt dev --port 4817",
     "build": "nuxt build",
     "preview": "nuxt preview",
+    "typecheck": "vue-tsc --noEmit -p .nuxt/tsconfig.app.json",
     "check:doctor": "vite-doctor . --max-warnings 0",
     "deploy": "wrangler d1 migrations apply DB --remote -c .output/server/wrangler.json && wrangler deploy -c .output/server/wrangler.json",
     "postinstall": "nuxt prepare"
@@ -42,7 +43,9 @@
   },
   "devDependencies": {
     "drizzle-kit": "1.0.0-rc.6",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite-doctor": "^0.3.1",
+    "vue-tsc": "^3.3.14",
     "wrangler": "^4.50.0"
   }
 }
