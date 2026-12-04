@@ -149,9 +149,12 @@ describe("examples/nuxt", { timeout: 180_000 }, () => {
     },
   );
 
-  it("merges tuple locales and filters them before inferring the source", () => {
+  it.each([
+    ['bundle: { onlyLocales: "en" }', "filters them"],
+    ['defaultLocale: "en"', "takes `i18n.defaultLocale`"],
+  ])("merges tuple locales with `i18n: { %s }` and %s", (i18n) => {
     const dir = variant(
-      "tuple",
+      `tuple-${i18n.split(":")[0]}`,
       [
         "glosslint/nuxt",
         "@nuxt/eslint",
@@ -165,11 +168,10 @@ describe("examples/nuxt", { timeout: 180_000 }, () => {
           },
         ],
       ],
-      undefined,
-      (config) =>
-        config.replace(/  i18n: \{[\s\S]*?\n  \},/, '  i18n: { bundle: { onlyLocales: "en" } },'),
+      yamlEverywhere,
+      (config) => config.replace(/  i18n: \{[\s\S]*?\n  \},/, `  i18n: { ${i18n} },`),
     );
-    expect(lint(dir)).toEqual(findings);
+    expect(lint(dir)).toEqual({ ...findings, "i18n/locales/fr.yml": [] });
   });
 
   it("keeps a manual app-local config when ESLint's rootDir is elsewhere", () => {
