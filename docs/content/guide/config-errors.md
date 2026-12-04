@@ -1,7 +1,7 @@
 ---
 title: Config and glossary errors
 navigation.title: Config errors
-description: "Reference for glosslint config and glossary errors: the C001 to C012 and G001 to G009 codes, what triggers each, and how to fix it."
+description: "Reference for glosslint config and glossary errors: the C001 to C012 and G001 to G010 codes, what triggers each, and how to fix it."
 navigation.order: 11
 navigation.group: Reference
 icon: i-lucide-shield-alert
@@ -55,19 +55,21 @@ The error's `message` is `why`, with ` (term "<term>")` appended when `term` is 
 | `GLOSSLINT_G003` | Glossary layout problem (bullets, bare URL, field order, blank lines, endings). Fixable with `doctor --fix`. |
 | `GLOSSLINT_G004` | Unknown field, misplaced field, second H1, or disallowed block (stray text, table, fence, H3+). |
 | `GLOSSLINT_G005` | Duplicate term, duplicate field, or a locale listed twice in `Translations` or `Forms`. |
-| `GLOSSLINT_G006` | Invalid or empty field value in the glossary file (`Case`, `Casing`, `Presets`, `Avoid`, `Links`, `Translations`, `Forms`). |
+| `GLOSSLINT_G006` | Invalid or empty field value in the glossary file (`Case`, `Casing`, `Presets`, `Covers`, `Parent`, `Avoid`, `Links`, `Translations`, `Forms`). |
 | `GLOSSLINT_G007` | Term heading has no words, or parentheses hold something other than abbreviations. |
 | `GLOSSLINT_G008` | An avoid word matches the term itself or another term defined in the same glossary file. |
 | `GLOSSLINT_G009` | A `Good` example was reported or a `Bad` example was not reported in `doctor` / `readGlossary`. |
+| `GLOSSLINT_G010` | Two glossaries reach one folder at the same depth and define the same term, in `doctorGlossaries`. |
 | `GLOSSLINT_USAGE` | The command line is wrong, such as both `--corpus` and `--glossary`, an unknown `--format`, or a missing path. |
 
 ## Glossary problem codes
 
-`readGlossary` returns every `GLOSSLINT_G001` to `GLOSSLINT_G009` problem as a `GlossaryProblem` (`{ code, line, why, fix, fixable, term? }`), and `glosslint doctor` prints them.
+`readGlossary` returns every `GLOSSLINT_G001` to `GLOSSLINT_G009` problem, `doctorGlossaries` adds `GLOSSLINT_G010`, as a `GlossaryProblem` (`{ code, line, why, fix, fixable, term? }`), and `glosslint doctor` prints them.
 
 - **`G001` to `G003` (`fixable: true`):** `glosslint doctor --fix` rewrites them in canonical form. `fromGlossary`, ESLint, Oxlint, and `glosslint check` still load a file that has only `G001` to `G003` problems as its fixed form would load.
 - **`G004` to `G008` (`fixable: false`):** Only a person can fix them. `fromGlossary` and the CLI throw `GlosslintConfigError` (exit `2`) with the first blocking problem's code, `path:line`, and fix. `doctor --fix` leaves the file untouched when one is present so it never drops text.
 - **`G009` (`fixable: false`):** Failing `Good` or `Bad` example, checked against the corpus produced by the glossary file alone. `doctor` reports it and exits `1`; `fromGlossary` and `check` ignore it.
+- **`G010` (`fixable: false`):** A term two glossaries define for one folder at the same depth. `doctorGlossaries` reports it; `fromGlossaries` ignores it and merges the two in path order.
 
 ### GLOSSLINT_G001
 
@@ -160,6 +162,12 @@ Fix: remove the word from `Avoid`, remove the conflicting term, or use `Case: ex
 A `Good` example was reported for its term, or a `Bad` example was not reported for its term, when checked against the corpus built from the glossary file alone.
 
 Fix: narrow the avoid word or adjust the example so `Good` passes and `Bad` triggers a finding.
+
+### GLOSSLINT_G010
+
+Two glossaries reach one folder at the same depth and both define a term with the same words, so neither is nearer. Only `Covers` makes two glossaries meet at one depth: `packages/queue/.agents/glossary.md` with `Covers: docs/queue` reaches `docs/queue` at the depth of `docs/queue/.agents/glossary.md`.
+
+Fix: define the term in one of the two glossaries, or remove the `Covers` entry that makes them meet.
 
 ## Corpus and CLI codes
 

@@ -16,6 +16,8 @@ export const CORPUS_FIELDS: readonly FieldSpec[] = [
   { name: "Presets", kind: "list", comma: true },
   { name: "Allow", kind: "list", comma: true },
   { name: "Casing", kind: "list", comma: true },
+  { name: "Covers", kind: "list", comma: true },
+  { name: "Parent", kind: "value" },
 ];
 export const TERM_FIELDS: readonly FieldSpec[] = [
   { name: "What", kind: "text" },

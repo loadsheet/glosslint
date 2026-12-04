@@ -20,6 +20,25 @@ function fromGlossary(path?: string | URL): Corpus
 
 Reads a glossary Markdown file synchronously and returns a validated flat `Corpus`. Defaults to `".agents/glossary.md"`; a string resolves from `process.cwd()`, and a `URL` resolves as a file URL. Throws `GlosslintConfigError` with `GLOSSLINT_C009` when the file is missing, or with the first `GLOSSLINT_G004` to `GLOSSLINT_G008` problem when the file cannot be loaded. A file with only fixable problems (`G001` to `G003`) loads as its fixed form would. See [The glossary file](/guide/glossary).
 
+### fromGlossaries
+
+```ts
+function fromGlossaries(options?: { root?: string | URL }): GlossaryTree
+```
+
+Reads every `.agents/glossary.md` under `root` (default `process.cwd()`), skipping `node_modules`, `.git`, and hidden folders. `files` lists them, `chainFor(file)` returns the glossaries that reach a file from the root to the nearest, and `corpusFor(file)` returns their merged corpus, the same object for every file with the same chain. Throws as `fromGlossary` does when a glossary cannot be loaded, and `GLOSSLINT_C009` for `<root>/.agents/glossary.md` when there is none. A tree with one glossary gives the corpus `fromGlossary` gives. See [A glossary per folder](/guide/glossary#a-glossary-per-folder).
+
+### doctorGlossaries
+
+```ts
+function doctorGlossaries(options?: { root?: string | URL }): {
+  reports: GlossaryReport[];
+  overrides: GlossaryOverride[];
+}
+```
+
+Reads every glossary under `root` as `readGlossary` does, without throwing. Each report holds a file's problems, `GLOSSLINT_G010` included, and its `fixed` text. `overrides` lists each term that replaces (`term`), drops (`drop`), or lifts an avoid word of (`unavoid`) a term of a glossary farther up.
+
 ### readGlossary
 
 ```ts
@@ -243,6 +262,9 @@ Every type below is exported from `glosslint`, except `GlosslintEslintOptions` (
 - `Fix`: Replacement attached to a finding, `{ kind: FixKind; replace: string }`.
 - `FixKind`: Action safety level of a fix: `"autofix" | "suggestion" | "rename"`.
 - `FormatOptions`: Options for `formatFinding` and `formatFindings`: `{ color?: boolean; files?: number }`.
+- `GlossaryOverride`: One override from `doctorGlossaries`: `{ kind: "term" | "drop" | "unavoid"; file: string; line: number; term: string; over: { file: string; line: number; term: string } }`.
+- `GlossaryReport`: One glossary's result from `doctorGlossaries`: `{ file: string; problems: GlossaryProblem[]; fixed?: string }`.
+- `GlossaryTree`: The glossaries `fromGlossaries` found: `{ files: readonly string[]; chainFor(file: string): readonly string[]; corpusFor(file: string): Corpus }`.
 - `GlossaryProblem`: One problem returned by `readGlossary`: `{ code: string; line: number; why: string; fix: string; fixable: boolean; term?: string }`.
 - `GlosslintEslintOptions`: Options for `glosslint/eslint`: `{ glossary?: string | URL; corpus?: Corpus; files?: string[]; ignores?: string[]; ignoreCallees?: string[]; identifierAvoid?: boolean; kindOf?: KindOf }`.
 - `GlosslintOxlintPlugin`: Oxlint plugin object `{ meta: { name: "glosslint" }; rules: Record<"term" | "avoid" | "comment" | "identifier", OxlintRule> }`.
