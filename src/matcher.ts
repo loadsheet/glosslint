@@ -439,8 +439,28 @@ function againstSlash(text: string, hit: { start: number; end: number }): boolea
   );
 }
 
-/** Compiles a corpus for matching. Build it once and reuse it. */
-export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Matcher {
+/** A corpus compiled for matching. */
+interface MatcherState {
+  corpus: Corpus;
+  options: MatcherOptions;
+  terms: Map<string, Entry>;
+  abbrs: Map<string, Entry>;
+  /** The keys `tokenize` keeps as one word: those of exact terms and abbreviations. */
+  keep: Set<string>;
+  /** Terms that take `ed` and `ing`. */
+  verbs: Map<string, Entry>;
+  /** Terms ending in `ing`, by their key without it. */
+  stems: Map<string, Entry>;
+  avoids: Map<string, AvoidEntry>;
+  allow: RegExp[];
+  /** Words whose period ends no sentence. */
+  dotted: Set<string>;
+  termLimit: number;
+  avoidLimit: number;
+}
+
+/** The corpus's terms and abbreviations by key, and the most words any of them has. */
+function compileTerms(corpus: Corpus) {
   const terms = new Map<string, Entry>();
   const abbrs = new Map<string, Entry>();
   const keep = new Set<string>();
@@ -477,16 +497,14 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
       maxWords = Math.max(maxWords, words.length);
     }
   }
-  // Only words take `ed` and `ing`: an exact term is a name, and a term with symbols, such as `C#`, takes no ending.
-  const verbs = new Map<string, Entry>();
-  const stems = new Map<string, Entry>();
-  for (const [key, entry] of terms) {
-    if (entry.mode === "exact" || entry.lead || entry.trail) continue;
-    verbs.set(key, entry);
-    if (key.length > 5 && key.endsWith("ing") && /ing$/i.test(entry.canonical))
-      stems.set(key.slice(0, -3), entry);
-  }
-  const findForm = (key: string) => lookup(terms, key) ?? inflected(verbs, stems, key);
+  return { terms, abbrs, keep, maxWords };
+}
+
+/** The terms' avoid words by key, and the most words any of them has. */
+function compileAvoids(
+  terms: ReadonlyMap<string, Entry>,
+  findForm: (key: string) => Found<Entry> | undefined,
+) {
   const avoids = new Map<string, AvoidEntry>();
   let maxAvoidWords = 1;
   for (const entry of terms.values()) {
@@ -509,7 +527,24 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
       maxAvoidWords = Math.max(maxAvoidWords, splitWords(word).length);
     }
   }
-  const allow = corpus.allow.map(allowPattern);
+  return { avoids, maxAvoidWords };
+}
+
+function compile(corpus: Corpus, options: MatcherOptions): MatcherState {
+  const { terms, abbrs, keep, maxWords } = compileTerms(corpus);
+  // Only words take `ed` and `ing`: an exact term is a name, and a term with symbols, such as `C#`, takes no ending.
+  const verbs = new Map<string, Entry>();
+  const stems = new Map<string, Entry>();
+  for (const [key, entry] of terms) {
+    if (entry.mode === "exact" || entry.lead || entry.trail) continue;
+    verbs.set(key, entry);
+    if (key.length > 5 && key.endsWith("ing") && /ing$/i.test(entry.canonical))
+      stems.set(key.slice(0, -3), entry);
+  }
+  const { avoids, maxAvoidWords } = compileAvoids(
+    terms,
+    (key) => lookup(terms, key) ?? inflected(verbs, stems, key),
+  );
   const dotted = new Set(DOTTED_WORDS);
   for (const written of [
     ...[...terms.values(), ...abbrs.values()].map((entry) => entry.canonical),
@@ -518,7 +553,29 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
     const last = written.split(/\s+/).at(-1)!;
     if (last.endsWith(".")) dotted.add(last.toLowerCase());
   }
-  const startsSentence = (text: string, start: number) => atSentenceStart(text, start, dotted);
+  return {
+    corpus,
+    options,
+    terms,
+    abbrs,
+    keep,
+    verbs,
+    stems,
+    avoids,
+    allow: corpus.allow.map(allowPattern),
+    dotted,
+    termLimit: maxWords + 1,
+    avoidLimit: maxAvoidWords + 1,
+  };
+}
+
+/** Compiles a corpus for matching. Build it once and reuse it. */
+export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Matcher {
+  const state = compile(corpus, options);
+  const findForm = (key: string) =>
+    lookup(state.terms, key) ?? inflected(state.verbs, state.stems, key);
+  const startsSentence = (text: string, start: number) =>
+    atSentenceStart(text, start, state.dotted);
   const casing = corpus.casing ?? {};
   /** The case style of `term` in `kind` of text, or undefined where casing isn't checked. */
   const styleOf = (term: Term, kind: TextKind): CaseStyle | undefined => {
@@ -529,12 +586,10 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
     if (kind === "sentence") return own.sentence ?? casing.sentence ?? "sentence";
     return undefined;
   };
-  const termLimit = maxWords + 1;
-  const avoidLimit = maxAvoidWords + 1;
   const textGap = (between: string): boolean => WORD_GAP.test(between);
   const avoidGap = (between: string): boolean => WORD_GAP.test(between.replace(/^\./, ""));
   // `C++` and the abbreviation `C#` share the key `c`, so both are tried until one's symbols fit.
-  const findTerm = (key: string) => [findForm(key), lookup(abbrs, key)];
+  const findTerm = (key: string) => [findForm(key), lookup(state.abbrs, key)];
   // A term with symbols, such as `C#` or `.NET`, matches only where the text holds them too, and its hit covers them.
   const withSymbols =
     (text: string) =>
@@ -657,11 +712,11 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
   }
 
   function checkText(text: string, kind: TextKind): Finding[] {
-    const tokens = tokenize(text, keep);
+    const tokens = tokenize(text, state.keep);
     const accept = withSymbols(text);
     const findings: Finding[] = [];
     for (let index = 0; index < tokens.length;) {
-      const hit = longest(text, tokens, index, termLimit, textGap, findTerm, accept);
+      const hit = longest(text, tokens, index, state.termLimit, textGap, findTerm, accept);
       if (!hit) {
         index++;
         continue;
@@ -670,12 +725,12 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
       if (finding) findings.push(finding);
       index = hit.next;
     }
-    const findAvoid = (key: string) => lookup(avoids, key);
+    const findAvoid = (key: string) => lookup(state.avoids, key);
     // A longer avoid entry that doesn't apply here must not hide a shorter one that does.
     const acceptAvoid = (hit: Hit<AvoidEntry>) => (avoidFinding(text, hit, kind) ? hit : undefined);
     for (let index = 0; index < tokens.length;) {
       // An avoid word may hold a period between words ("Approx. time").
-      const hit = longest(text, tokens, index, avoidLimit, avoidGap, findAvoid, acceptAvoid);
+      const hit = longest(text, tokens, index, state.avoidLimit, avoidGap, findAvoid, acceptAvoid);
       const finding = hit && avoidFinding(text, hit, kind);
       if (!hit || !finding) {
         index++;
@@ -709,7 +764,7 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
     if (!corpus.wholeLabel || (kind !== "label" && kind !== "header")) return undefined;
     let styled: { term: Term; style: CaseStyle } | undefined;
     for (let index = 0; index < tokens.length && !styled;) {
-      const hit = longest(text, tokens, index, termLimit, textGap, findTerm, accept);
+      const hit = longest(text, tokens, index, state.termLimit, textGap, findTerm, accept);
       if (!hit) {
         index++;
         continue;
@@ -757,13 +812,13 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
     const anyGap = () => true;
     // An identifier holds no symbols, so a term such as `C++` never matches one.
     const spelled = (key: string) => {
-      const found = lookup(terms, key);
+      const found = lookup(state.terms, key);
       return found && found.value.mode !== "exact" && !found.value.lead && !found.value.trail
         ? found
         : undefined;
     };
     for (let index = 0; index < words.length;) {
-      const hit = longest(text, words, index, termLimit, anyGap, spelled);
+      const hit = longest(text, words, index, state.termLimit, anyGap, spelled);
       if (!hit) {
         index++;
         continue;
@@ -797,7 +852,9 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
     }
     if (!options.identifierAvoid) return findings;
     for (let index = 0; index < words.length;) {
-      const hit = longest(text, words, index, avoidLimit, anyGap, (key) => lookup(avoids, key));
+      const hit = longest(text, words, index, state.avoidLimit, anyGap, (key) =>
+        lookup(state.avoids, key),
+      );
       if (!hit) {
         index++;
         continue;
@@ -825,7 +882,7 @@ export function createMatcher(corpus: Corpus, options: MatcherOptions = {}): Mat
 
   function allowed(text: string): Array<[number, number]> {
     const ranges: Array<[number, number]> = [];
-    for (const pattern of allow)
+    for (const pattern of state.allow)
       for (const match of text.matchAll(pattern))
         ranges.push([match.index, match.index + match[0].length]);
     return ranges;
