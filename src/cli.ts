@@ -9,6 +9,7 @@ import { tree } from "readerly/tree";
 import { escapePath, glob, isDynamicPattern } from "tinyglobby";
 import pkg from "../package.json" with { type: "json" };
 import { checkFileText, fixFileText } from "./check-text.ts";
+import { isCorpus } from "./corpus.ts";
 import { formatDoctor, formatFindings, formatFixed, toJson } from "./format.ts";
 import { DEFAULT_GLOSSARY, GLOSSARY_PROBLEMS, readGlossary } from "./glossary.ts";
 import type { GlossaryProblem } from "./glossary.ts";
@@ -143,18 +144,10 @@ function isConfigError(error: unknown): error is Error & ConfigErrorLike {
   return (
     error instanceof Error &&
     error.name === "GlosslintConfigError" &&
-    typeof (error as Partial<ConfigErrorLike>).code === "string" &&
-    typeof (error as Partial<ConfigErrorLike>).fix === "string"
-  );
-}
-
-function isCorpus(value: unknown): value is Corpus {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as Corpus).kind === "glosslint.corpus" &&
-    Array.isArray((value as Corpus).terms) &&
-    Array.isArray((value as Corpus).allow)
+    "code" in error &&
+    typeof error.code === "string" &&
+    "fix" in error &&
+    typeof error.fix === "string"
   );
 }
 
@@ -244,7 +237,9 @@ function resolveSpecifier(cwd: string, given: string): string | undefined {
   for (const from of [join(cwd, "noop.js"), import.meta.url]) {
     try {
       return createRequire(from).resolve(given);
-    } catch {}
+    } catch {
+      // Not installed where this looks; the next place may have it.
+    }
   }
   return undefined;
 }
@@ -265,7 +260,7 @@ async function importCorpus(cwd: string, given: string): Promise<LoadedCorpus> {
   const shown = file === path ? displayPath(cwd, file) : given;
   let loaded: { default?: unknown };
   try {
-    loaded = (await import(pathToFileURL(file).href)) as { default?: unknown };
+    loaded = await import(pathToFileURL(file).href);
   } catch (error) {
     if (isConfigError(error)) throw Object.assign(error, { corpus: shown });
     throw new CliError({
