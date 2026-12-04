@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { hasNuxtModule } from "@nuxt/kit";
 import type { Nuxt } from "@nuxt/schema";
@@ -13,6 +13,7 @@ import { DEFAULT_GLOSSARY, readGlossary } from "../glossary.ts";
 import { type AddonModules, eslintAddon } from "./addon.ts";
 import { defaultLocaleOf, i18nLayers, localeFilesOf, sourceLocaleOf } from "./locales.ts";
 import { inlineOptions, isRecord } from "./module-options.ts";
+import { toPosix } from "../posix.ts";
 
 /** Options of the `glosslint/nuxt` module, under `glosslint` in `nuxt.config`. */
 export interface GlosslintNuxtOptions {
@@ -53,8 +54,6 @@ export interface GlosslintNuxtOptions {
 export interface Logger {
   warn: (message: string) => void;
 }
-
-const toPosix = (path: string): string => path.split(sep).join("/");
 
 const warning = (why: string, fix: string) => `${why}\n${fix}`;
 
