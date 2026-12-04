@@ -111,7 +111,7 @@
     "check:doctor": "pnpm --filter glosslint-docs exec nuxt prepare && vite-doctor . --strict --max-warnings 0 --config doctor.config.json --baseline doctor-baseline.json --new-only",
     "update:doctor-baseline": "pnpm --filter glosslint-docs exec nuxt prepare && node scripts/update-doctor-baseline.mjs",
     "ready": "vp fmt && pnpm build && pnpm check && pnpm check:doctor && pnpm knip && pnpm test",
-    "knip": "knip && knip --production --include exports,files --workspace .",
+    "knip": "knip && knip --production --include exports,types,files --workspace .",
     "prepare": "vp config"
   },
   "dependencies": {
