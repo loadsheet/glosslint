@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { mask, splitWords, termKey, tokenize } from "../../src/words.ts";
+import { splitWords, termKey, tokenize } from "../../src/words.ts";
 
 const words = (text: string, keep?: Set<string>) => tokenize(text, keep).map((token) => token.word);
 
@@ -57,7 +57,7 @@ describe("tokenize", () => {
 describe("mask", () => {
   it("keeps every offset", () => {
     const text = "Pick {name} at https://example.com/rack or `rack`";
-    expect(mask(text)).toHaveLength(text.length);
+    for (const { word, start, end } of tokenize(text)) expect(text.slice(start, end)).toBe(word);
   });
 
   it("masks placeholders, URLs, emails and backtick code", () => {
