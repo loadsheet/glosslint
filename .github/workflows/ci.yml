@@ -96,3 +96,6 @@ jobs:
         run: pnpm build
       - name: Test dist
         run: pnpm test:dist
+      # nuxt prepare and ESLint on examples/nuxt, whose dependencies the test job does not install.
+      - name: Test the Nuxt module
+        run: pnpm test:e2e

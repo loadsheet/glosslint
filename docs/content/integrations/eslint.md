@@ -31,7 +31,7 @@ export default [
 ];
 ```
 
-glosslint sets no parser of its own. Supply `typescript-eslint` for `.ts`, `vue-eslint-parser` for `.vue`, `yaml-eslint-parser` for YAML locales, and `jsonc-eslint-parser` for JSON locales. Scope locale files to your source locale. Plain JavaScript needs no extra parser.
+glosslint sets no parser of its own. Supply `typescript-eslint` for `.ts`, `vue-eslint-parser` for `.vue`, `yaml-eslint-parser` for YAML locales, and `jsonc-eslint-parser` for JSON locales. Scope locale files to your source locale. Plain JavaScript needs no extra parser. In a Nuxt app, the [`glosslint/nuxt` module](/integrations/nuxt) adds the parsers for your source locale files for you.
 
 Pass `glossary` to read another path, or `corpus` to pass a [`defineCorpus`](/guide/corpus) object instead. Passing both throws `GLOSSLINT_C012`.
 
@@ -71,6 +71,12 @@ A `Corpus` object from [`defineCorpus`](/guide/corpus) to use instead of reading
 Default: every file.
 
 Glob patterns limiting which files the rules run on.
+
+### `ignores`
+
+Default: none.
+
+Glob patterns for files the rules skip, such as translated locale files, which follow the glossary of another language.
 
 ### `ignoreCallees`
 

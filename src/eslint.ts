@@ -14,6 +14,8 @@ export interface GlosslintEslintOptions {
   corpus?: Corpus;
   /** Files the rules run on. */
   files?: string[];
+  /** Files the rules skip, such as translated locale files, which follow the glossary of another language. */
+  ignores?: string[];
   /**
    * Callees whose first argument is never checked, added to `t`, `$t`, `te` and `tm`. Defaults to
    * `endsWith`, `startsWith`, `includes` and `querySelector*`; a name ending in `*` matches as a prefix.
@@ -55,6 +57,7 @@ export default function glosslint(options: GlosslintEslintOptions = {}): Linter.
     {
       name: "glosslint",
       ...(options.files ? { files: options.files } : {}),
+      ...(options.ignores ? { ignores: options.ignores } : {}),
       plugins: { glosslint: plugin },
       rules: {
         "glosslint/term": "error",

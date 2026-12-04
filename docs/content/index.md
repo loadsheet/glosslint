@@ -15,7 +15,7 @@ Keep your terms in `.agents/glossary.md` and check code, source-locale messages,
 Install glosslint as a dev dependency.
 Write our product's terms to .agents/glossary.md following https://glosslint.loadsheet.dev/guide/glossary, with a comment under the title that links that page.
 Run npx glosslint doctor --fix until it passes.
-Add the glosslint/eslint or glosslint/oxlint plugin.
+Add the glosslint/eslint or glosslint/oxlint plugin. In a Nuxt app, add glosslint/nuxt to modules instead, and add @nuxt/eslint with npx nuxt module add eslint if the app does not have it.
 ```
 
 #humans
@@ -45,6 +45,8 @@ Source messages and translator glossary export
 Markdown docs, doctor, test, and explain
 :::
 ::
+
+In a Nuxt app, add [`glosslint/nuxt`](/integrations/nuxt) to `modules`. It sets up ESLint for your Vue files, TypeScript and the `@nuxtjs/i18n` source locale, and checks the glossary when Nuxt starts.
 
 ## What a check catches
 

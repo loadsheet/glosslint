@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { extname, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { cac } from "cac";
@@ -10,6 +9,7 @@ import { escapePath, glob, isDynamicPattern } from "tinyglobby";
 import pkg from "../package.json" with { type: "json" };
 import { checkFileText, fixFileText } from "./check-text.ts";
 import { isCorpus } from "./corpus.ts";
+import { isBareSpecifier, resolveCorpusModule } from "./corpus-module.ts";
 import { formatDoctor, formatFindings, formatFixed, toJson } from "./format.ts";
 import { DEFAULT_GLOSSARY, GLOSSARY_PROBLEMS, readGlossary } from "./glossary.ts";
 import type { GlossaryProblem } from "./glossary.ts";
@@ -224,36 +224,15 @@ function loadGlossary(cwd: string, path: string, given: boolean): LoadedCorpus {
   });
 }
 
-/** A package specifier such as `glosslint/presets/tech`, not a path such as `./glossary.ts`. */
-function isBareSpecifier(given: string): boolean {
-  return !isAbsolute(given) && !/^\.\.?(?:[/\\]|$)/.test(given);
-}
-
-/**
- * Resolves a package specifier from `cwd`, so the project's own install wins, then from glosslint's,
- * so `glosslint/presets/tech` works wherever glosslint runs from.
- */
-function resolveSpecifier(cwd: string, given: string): string | undefined {
-  for (const from of [join(cwd, "noop.js"), import.meta.url]) {
-    try {
-      return createRequire(from).resolve(given);
-    } catch {
-      // Not installed where this looks; the next place may have it.
-    }
-  }
-  return undefined;
-}
-
 /** Imports the module given to `--corpus` and returns its default export, which must be a corpus. */
 async function importCorpus(cwd: string, given: string): Promise<LoadedCorpus> {
   const path = resolve(cwd, given);
-  const bare = isBareSpecifier(given);
-  const file = existsSync(path) ? path : bare ? resolveSpecifier(cwd, given) : undefined;
+  const file = resolveCorpusModule(cwd, given);
   if (file === undefined)
     throw new CliError({
       code: CLI_ERRORS.noCorpus,
       why: `The corpus module "${given}" does not exist.`,
-      fix: bare
+      fix: isBareSpecifier(given)
         ? "Check the path given to --corpus, or install the package that exports it."
         : "Check the path given to --corpus.",
     });

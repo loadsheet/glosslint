@@ -1,6 +1,7 @@
 packages:
   - .
   - docs
+  - examples/nuxt
 
 minimumReleaseAgeExclude:
   - "@types/node@26.6.10"

@@ -1,0 +1,16 @@
+{
+  "name": "glosslint-example-nuxt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "nuxt prepare && eslint ."
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "^1.17.0",
+    "@nuxtjs/i18n": "^10.7.0",
+    "eslint": "^10.15.0",
+    "glosslint": "workspace:*",
+    "nuxt": "^4.7.0",
+    "vue": "^3.5.44"
+  }
+}
