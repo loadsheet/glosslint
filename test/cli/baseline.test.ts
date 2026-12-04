@@ -52,6 +52,19 @@ describe("glosslint check --update-baseline", () => {
     expect(JSON.parse(read("base.json")).entries).toHaveLength(1);
   });
 
+  it("refuses to overwrite a glossary", async () => {
+    write("docs/a.md", "Github.\n");
+    mkdirSync(join(dir, ".agents"));
+    write(".agents/glossary.md", "# Glossary\n");
+    const { code, stderr } = await run(
+      ["docs", "--update-baseline", ".agents/glossary.md", "--glossary", ".agents/glossary.md"],
+      dir,
+    );
+    expect(code).toBe(2);
+    expect(stderr).toContain("GLOSSLINT_USAGE");
+    expect(read(".agents/glossary.md")).toBe("# Glossary\n");
+  });
+
   it("keeps paths with forward slashes, relative to the current folder", async () => {
     write("docs/guide/a.md", "Github.\n");
     await run(["guide", "--update-baseline", "--corpus", tech], join(dir, "docs"));
@@ -131,5 +144,11 @@ describe("glosslint check --baseline", () => {
     const missing = await check("--baseline", "nope.json");
     expect(missing.code).toBe(2);
     expect(missing.stderr).toContain("GLOSSLINT_USAGE");
+  });
+
+  it("writes no fix when the baseline is missing", async () => {
+    write("docs/a.md", "Github.\n");
+    expect((await check("--fix", "--baseline", "nope.json")).code).toBe(2);
+    expect(read("docs/a.md")).toBe("Github.\n");
   });
 });

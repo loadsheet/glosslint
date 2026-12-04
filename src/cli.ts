@@ -7,7 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, extname, relative, resolve } from "node:path";
+import { basename, dirname, extname, relative, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { cac } from "cac";
@@ -341,6 +341,28 @@ export async function runCheck(
   const extensions = parseExtensions(options.ext);
   const loaded = await loadCorpus(io.cwd, options);
   const matcher = createMatcher(loaded.corpus);
+  const updateTo =
+    options.updateBaseline === undefined || options.updateBaseline === false
+      ? undefined
+      : baselinePath(options.updateBaseline);
+  if (
+    updateTo !== undefined &&
+    (basename(updateTo) === "glossary.md" || resolve(io.cwd, updateTo) === loaded.file)
+  )
+    throw usage(
+      `The baseline "${updateTo}" is a glossary.`,
+      `Write it to another file, such as ${DEFAULT_BASELINE}.`,
+    );
+  let baseline: Baseline | undefined;
+  if (updateTo === undefined && options.baseline !== undefined && options.baseline !== false) {
+    const file = baselinePath(options.baseline);
+    if (!existsSync(resolve(io.cwd, file)))
+      throw usage(
+        `The baseline "${file}" does not exist.`,
+        "Write it with glosslint check --update-baseline.",
+      );
+    baseline = JSON.parse(readFileSync(resolve(io.cwd, file), "utf8")) as Baseline;
+  }
   // The glossary names every avoid word, so checking it would only report the glossary itself.
   const files = (await collectFiles(paths, io.cwd, extensions)).filter(
     (file) => loaded.from !== "glossary" || file !== loaded.file,
@@ -365,28 +387,22 @@ export async function runCheck(
     }
     findings.push(...result.findings);
   }
-  if (options.updateBaseline !== undefined) {
-    const file = baselinePath(options.updateBaseline);
-    const baseline = toBaseline(findings);
-    mkdirSync(dirname(resolve(io.cwd, file)), { recursive: true });
-    writeFileSync(resolve(io.cwd, file), stringifyBaseline(baseline));
+  if (updateTo !== undefined) {
+    const entries = toBaseline(findings);
+    mkdirSync(dirname(resolve(io.cwd, updateTo)), { recursive: true });
+    writeFileSync(resolve(io.cwd, updateTo), stringifyBaseline(entries));
     if (format === "json")
-      io.stdout(`${JSON.stringify(toJson(findings, files.length), null, 2)}\n`);
+      io.stdout(
+        `${JSON.stringify(toJson(findings, files.length, options.fix ? fixed : undefined), null, 2)}\n`,
+      );
     else
       io.stdout(
-        `Wrote ${count(findings.length, "finding")} in ${baseline.entries.length} ${baseline.entries.length === 1 ? "entry" : "entries"} to ${toPosix(file)}.\n`,
+        `Wrote ${count(findings.length, "finding")} in ${entries.entries.length} ${entries.entries.length === 1 ? "entry" : "entries"} to ${toPosix(updateTo)}.\n`,
       );
     return 0;
   }
   let baselined: { suppressed: number; stale: number } | undefined;
-  if (options.baseline !== undefined) {
-    const file = baselinePath(options.baseline);
-    if (!existsSync(resolve(io.cwd, file)))
-      throw usage(
-        `The baseline "${file}" does not exist.`,
-        "Write it with glosslint check --update-baseline.",
-      );
-    const baseline = JSON.parse(readFileSync(resolve(io.cwd, file), "utf8")) as Baseline;
+  if (baseline) {
     const shown = new Set(files.map((path) => displayPath(io.cwd, path)));
     const result = applyBaseline(findings, baseline, shown);
     findings = result.findings;
