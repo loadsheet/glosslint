@@ -37,7 +37,7 @@ function doctorGlossaries(options?: { root?: string | URL }): {
 }
 ```
 
-Reads every glossary under `root` as `readGlossary` does, without throwing. Each report holds a file's problems, `GLOSSLINT_G010` included, and its `fixed` text. `overrides` lists each term that replaces (`term`), drops (`drop`), or lifts an avoid word of (`unavoid`) a term of a glossary farther up.
+Reads every glossary under `root` as `readGlossary` does. Each report holds a file's problems, `GLOSSLINT_G010` included, and its `fixed` text. `overrides` lists each term that replaces (`term`), drops (`drop`), or lifts an avoid word of (`unavoid`) a term of a glossary earlier in the chain. Filesystem errors, such as a discovered glossary being unreadable, can throw instead of returning reports.
 
 ### readGlossary
 

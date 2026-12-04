@@ -93,7 +93,8 @@ export function coveredFolder(text: string): string | undefined {
   const path = text.replaceAll("\\", "/");
   if (path.startsWith("/") || /^[A-Za-z]:/.test(path)) return undefined;
   const parts = path.split("/").filter((part) => part !== "" && part !== ".");
-  if (parts.some((part) => part === ".." || /[*?[\]{}]/.test(part))) return undefined;
+  if (parts.some((part) => part === ".." || /[*?[\]{}]|[!+@]\([^)]*\)/.test(part)))
+    return undefined;
   return parts.join("/");
 }
 

@@ -202,6 +202,15 @@ describe("fromGlossaries", () => {
 });
 
 describe("Covers and Parent", () => {
+  it.each(["+(drafts|guides)", "@(drafts|guides)", "!(drafts|guides)"])(
+    "rejects %s as a Covers folder",
+    (pattern) => {
+      expect(readGlossary(`# Glossary\n\nCovers: docs/${pattern}\n`).problems).toMatchObject([
+        { code: "GLOSSLINT_G006", line: 3 },
+      ]);
+    },
+  );
+
   it("reads both as corpus fields and checks their values", () => {
     const fields = "Covers: docs/queue, ./docs/jobs/\nParent: none\n";
     expect(readGlossary(`# Glossary\n\n${fields}`).problems).toEqual([]);
@@ -227,6 +236,59 @@ describe("Covers and Parent", () => {
 });
 
 describe("doctorGlossaries", () => {
+  it("attributes a drop to the glossary effective at the same depth", () => {
+    const root = project({
+      "": "## Worker\n",
+      "docs/tasks": "## Worker\nWhat: A docs worker.\n",
+      "packages/tasks": "Covers: docs/tasks\n\n## Task\nAvoid: worker\n",
+    });
+    const [base, docs, pkg] = at(root, "", "docs/tasks", "packages/tasks");
+    expect(names(root, "docs/tasks/index.md")).toEqual(["Task"]);
+    expect(doctorGlossaries({ root }).overrides).toEqual([
+      {
+        kind: "term",
+        file: docs,
+        line: 3,
+        term: "Worker",
+        over: { file: base, line: 3, term: "Worker" },
+      },
+      {
+        kind: "drop",
+        file: pkg,
+        line: 5,
+        term: "Task",
+        over: { file: base, line: 3, term: "Worker" },
+      },
+      {
+        kind: "drop",
+        file: pkg,
+        line: 5,
+        term: "Task",
+        over: { file: docs, line: 3, term: "Worker" },
+      },
+    ]);
+  });
+
+  it("reports a replacement but not a drop for a key defined in the same glossary", () => {
+    const root = project({
+      "": "## Checkout\n",
+      pkg: "## Checkout\nWhat: The child definition.\nAvoid: check-out\n",
+    });
+    const [base, pkg] = at(root, "", "pkg");
+    expect(fromGlossaries({ root }).corpusFor("pkg/index.md").terms).toMatchObject([
+      { term: "Checkout", description: "The child definition." },
+    ]);
+    expect(doctorGlossaries({ root }).overrides).toEqual([
+      {
+        kind: "term",
+        file: pkg,
+        line: 3,
+        term: "Checkout",
+        over: { file: base, line: 3, term: "Checkout" },
+      },
+    ]);
+  });
+
   it("reports G010 when two glossaries reach one folder at the same depth with the same term", () => {
     const root = project({
       "": "## Queue\n",

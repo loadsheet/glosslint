@@ -111,6 +111,12 @@ function reach(nodes: readonly Node[], path: string): { node: Node; depth: numbe
 const avoidWords = (term: Term): string[] =>
   (term.avoid ?? []).map((avoid) => (typeof avoid === "string" ? avoid : avoid.word));
 
+function dropKeys(term: Term, ownKeys: ReadonlySet<string>): string[] {
+  return avoidWords(term)
+    .map(termKey)
+    .filter((key) => !ownKeys.has(key));
+}
+
 /**
  * Folds a chain as `defineCorpus({ extends })` does, with two steps more: a preset a glossary above
  * loaded is not loaded again, and an avoid word that is a term above drops that term for the rest of
@@ -124,9 +130,10 @@ function merge(layers: readonly GlossaryLayer[]): Corpus {
     const inherited = new Set(
       defineCorpus({ extends: parts }).terms.map((term) => termKey(term.term)),
     );
-    for (const key of layer.own.terms.flatMap(avoidWords).map(termKey))
+    const ownKeys = new Set(layer.own.terms.map((term) => termKey(term.term)));
+    for (const key of layer.own.terms.flatMap((term) => dropKeys(term, ownKeys)))
       if (inherited.has(key)) dropped.add(key);
-    for (const term of layer.own.terms) dropped.delete(termKey(term.term));
+    for (const key of ownKeys) dropped.delete(key);
     parts.push(...layer.presets.filter((preset) => !loaded.has(preset)));
     for (const preset of layer.presets) loaded.add(preset);
     if (dropped.size > 0) {
@@ -177,8 +184,9 @@ function inherited(chain: readonly { node: Node }[]): Map<string, { node: Node; 
 }
 
 /**
- * Reads every glossary under `root` as `glosslint doctor` does, never throwing: each file's problems,
- * `G010` for a term two glossaries define for one folder at the same depth, and every override.
+ * Reads every glossary under `root` as `glosslint doctor` does: each file's problems, `G010` for a
+ * term two glossaries define for one folder at the same depth, and every override. Filesystem errors
+ * such as a discovered glossary being unreadable propagate to the caller.
  */
 export function doctorGlossaries(options: { root?: string | URL } = {}): {
   reports: GlossaryReport[];
@@ -197,10 +205,15 @@ export function doctorGlossaries(options: { root?: string | URL } = {}): {
   for (const node of nodes) {
     const report = reports.find((entry) => entry.file === node.file)!;
     const line = (term: Term) => node.layer.lines.get(term)!;
+    const ownKeys = new Set(node.layer.own.terms.map((term) => termKey(term.term)));
     for (const scope of node.scopes) {
       const reached = reach(nodes, scope.folder);
-      for (const { node: other, depth } of reached) {
-        if (other === node || depth < scope.depth || other.file > node.file) continue;
+      const before = reached.slice(
+        0,
+        reached.findIndex((entry) => entry.node === node),
+      );
+      for (const { node: other, depth } of before) {
+        if (depth !== scope.depth) continue;
         const theirs = new Set(other.layer.own.terms.map((term) => termKey(term.term)));
         for (const term of node.layer.own.terms) {
           const key = `${other.file}\n${node.file}\n${termKey(term.term)}`;
@@ -216,14 +229,14 @@ export function doctorGlossaries(options: { root?: string | URL } = {}): {
           });
         }
       }
-      const terms = inherited(reached.filter((entry) => entry.depth < scope.depth));
+      const terms = inherited(before);
       for (const term of node.layer.own.terms) {
         const found: [GlossaryOverride["kind"], { node: Node; term: Term } | undefined][] = [
           ["term", terms.get(termKey(term.term))],
-          ...avoidWords(term).map(
-            (word): [GlossaryOverride["kind"], { node: Node; term: Term } | undefined] => [
+          ...dropKeys(term, ownKeys).map(
+            (key): [GlossaryOverride["kind"], { node: Node; term: Term } | undefined] => [
               "drop",
-              terms.get(termKey(word)),
+              terms.get(key),
             ],
           ),
         ];
