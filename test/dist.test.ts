@@ -69,7 +69,12 @@ describe("dist", { timeout: 60_000 }, () => {
       "toX18nGlossary",
     ]);
     expect(exportsOf("glosslint")).not.toContain("fromGlossaryTable");
-    for (const entry of ["glosslint/eslint", "glosslint/oxlint", "glosslint/x18n"])
+    for (const entry of [
+      "glosslint/eslint",
+      "glosslint/oxlint",
+      "glosslint/x18n",
+      "glosslint/nuxt",
+    ])
       expect(exportsOf(entry)).toEqual(["default"]);
     for (const entry of ["glosslint/presets/tech", "glosslint/presets/inclusive"])
       expect(exportsOf(entry)).toEqual(["default"]);
@@ -82,6 +87,7 @@ describe("dist", { timeout: 60_000 }, () => {
       "./eslint",
       "./oxlint",
       "./x18n",
+      "./nuxt",
       "./presets/tech",
       "./presets/inclusive",
       "./package.json",

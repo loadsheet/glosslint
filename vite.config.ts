@@ -8,6 +8,7 @@ export default defineConfig({
       eslint: "src/eslint.ts",
       oxlint: "src/oxlint.ts",
       x18n: "src/x18n.ts",
+      nuxt: "src/nuxt.ts",
       "presets/tech": "src/presets/tech.ts",
       "presets/inclusive": "src/presets/inclusive.ts",
       cli: "src/cli.ts",
@@ -15,7 +16,15 @@ export default defineConfig({
     format: ["esm"],
     platform: "node",
     // The peers come from the user's project, as do Node's built-ins.
-    deps: { neverBundle: [/^node:/, /^eslint(\/|$)/, /^oxlint(\/|$)/, /^@x18n\/core(\/|$)/] },
+    deps: {
+      neverBundle: [
+        /^node:/,
+        /^eslint(\/|$)/,
+        /^oxlint(\/|$)/,
+        /^@x18n\/core(\/|$)/,
+        /^@nuxt\/(kit|schema|eslint)(\/|$)/,
+      ],
+    },
     fixedExtension: true,
     dts: true,
     clean: true,
@@ -23,7 +32,7 @@ export default defineConfig({
   },
   test: {
     include: ["test/**/*.test.ts"],
-    exclude: ["test/dist.test.ts"],
+    exclude: ["test/dist.test.ts", "test/nuxt/e2e.test.ts"],
   },
   staged: {
     "*": "vp check --fix",
@@ -33,7 +42,8 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       "**/dist/**",
-      ".cache/**",
+      "**/.cache/**",
+      "**/.nuxt/**",
       "docs/**",
       "**/.agents/glossary.md",
       "test/fixtures/glossary/**",
@@ -43,7 +53,7 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns: ["**/dist/**", ".cache/**", "docs/**"],
+    ignorePatterns: ["**/dist/**", "**/.cache/**", "**/.nuxt/**", "docs/**"],
     options: { typeAware: true, typeCheck: false },
     rules: {
       "typescript/no-explicit-any": "error",

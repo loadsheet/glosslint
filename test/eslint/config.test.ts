@@ -30,6 +30,19 @@ describe("glosslint()", () => {
     expect(glosslint({ corpus })[0]?.files).toBeUndefined();
   });
 
+  it("skips the files in `ignores`, such as translated locales", () => {
+    const linter = new Linter({ configType: "flat" });
+    const config = [
+      { files: ["**/*.yml"], languageOptions: { parser: yamlParser } },
+      ...glosslint({ corpus, ignores: ["locales/fr.yml"] }),
+    ];
+    const code = "a: The check-out\n";
+    expect(linter.verify(code, config, "locales/en.yml").map((m) => m.ruleId)).toEqual([
+      "glosslint/term",
+    ]);
+    expect(linter.verify(code, config, "locales/fr.yml")).toEqual([]);
+  });
+
   it("lints with the finding code as messageId, autofixes TERM and leaves AVOID", () => {
     const linter = new Linter({ configType: "flat" });
     const config = [
