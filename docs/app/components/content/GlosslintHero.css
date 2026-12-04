@@ -1,0 +1,587 @@
+.glosslint-hero {
+  display: grid;
+  /* minmax(0, …) so a long line in a code block scrolls inside its frame instead of widening the column. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: center;
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: 2.5rem 1rem 3.5rem;
+  /* The wall texture and a swinging sign reach past the column. They never widen the page. */
+  overflow-x: clip;
+}
+
+@media (min-width: 40rem) {
+  .glosslint-hero {
+    padding-inline: 1.5rem;
+  }
+}
+
+/* On a phone the sign comes first and the copy follows. From 64rem they sit side by side, copy on the left.
+   On one nail the board swings out to about 19°, which carries it 15% of the wall past the wall's left edge (right
+   nail) or 10% past its right edge (left nail). The margins keep that swing inside the hero, which clips sideways. */
+.glosslint-hero-sign {
+  order: -1;
+  margin-inline: 12% 8%;
+}
+
+@media (min-width: 64rem) {
+  .glosslint-hero {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.1fr);
+    gap: 4rem;
+    padding-block: 4.5rem 4rem;
+  }
+
+  /* Swinging left, the board may reach into the gap beside the copy. */
+  .glosslint-hero-sign {
+    order: 0;
+    margin-inline: 4% 6%;
+  }
+}
+
+/* The hardware's colors: steel nails, the cable and its plug, and the shadows they cast. They stay the same in both
+   modes, like the board. The fallen sign is teleported out of the hero, so it takes them too. */
+.glosslint-hero,
+.gl-fallen {
+  --gl-ink: #05070c;
+  --gl-shine: #fff;
+  --gl-steel: #6b778c;
+  --gl-steel-hover: #8592a8;
+  --gl-steel-edge: rgb(255 255 255 / 22%);
+  --gl-nail-shadow: #000;
+  --gl-cable: #1c2433;
+  --gl-plug: #1a202c;
+  --gl-board-shadow: rgb(0 0 0 / 30%);
+  --gl-board-shadow-wide: rgb(0 0 0 / 55%);
+  --gl-spill-cyan: rgb(34 232 255 / 55%);
+  --gl-spill-mint: rgb(46 245 163 / 45%);
+  --gl-spill-coral: rgb(255 71 112 / 16%);
+  --gl-fallen-shadow: rgb(0 0 0 / 35%);
+}
+
+/* ---- The wall: an 800 × 480 box. The board covers its top left; the outlet sits below its right corner. ---- */
+
+.glosslint-hero-sign {
+  --gl-brick: rgb(150 205 255 / 9%);
+  --gl-outlet-plate: #121825;
+  --gl-outlet-edge: #263044;
+  --gl-outlet-socket: #0c111b;
+  --gl-outlet-slot: #020306;
+  --gl-dust: rgb(190 204 226 / 70%);
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 800 / 480;
+}
+
+:global(.light .glosslint-hero-sign) {
+  --gl-brick: rgb(15 23 42 / 7%);
+  --gl-outlet-plate: #f4f6f9;
+  --gl-outlet-edge: #c6cfdb;
+  --gl-outlet-socket: #e3e8ef;
+  --gl-outlet-slot: #3b4452;
+  --gl-dust: rgb(120 108 96 / 60%);
+}
+
+/* Painted brick behind the sign, lit where the sign lights it and fading into the page. */
+.gl-wall-bricks {
+  position: absolute;
+  inset: -16% -10% -8% -14%;
+  z-index: -2;
+  background: var(--gl-brick);
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='52'%3E%3Cpath d='M0 .75H120M0 26.75H120M.75 0V26M60.75 26V52' stroke='%23000' stroke-width='1.5' fill='none'/%3E%3C/svg%3E"),
+    radial-gradient(closest-side at 48% 46%, #000 30%, rgb(0 0 0 / 40%) 65%, transparent);
+  mask-size: 120px 52px, 100% 100%;
+  mask-repeat: repeat, no-repeat;
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+.gl-wall-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gl-wall-hole {
+  fill: var(--gl-outlet-slot);
+  opacity: 0.55;
+}
+
+.gl-outlet-plate {
+  fill: var(--gl-outlet-plate);
+  stroke: var(--gl-outlet-edge);
+}
+
+.gl-outlet-socket {
+  fill: var(--gl-outlet-socket);
+  stroke: var(--gl-outlet-edge);
+  stroke-opacity: 0.6;
+}
+
+.gl-outlet-slot {
+  fill: var(--gl-outlet-slot);
+}
+
+.gl-cable {
+  stroke: var(--gl-cable);
+}
+
+.gl-cable-shine {
+  stroke: var(--gl-shine);
+}
+
+.gl-plug-body {
+  fill: var(--gl-plug);
+}
+
+.gl-plug {
+  stroke: var(--gl-ink);
+}
+
+.gl-plug-shine {
+  fill: var(--gl-shine);
+}
+
+/* The board: a soft shadow on the wall, and the tubes' light on the wall around it. It never takes a click. */
+.gl-board {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 95%;
+  border-radius: 2.1% / 4%;
+  box-shadow: 0 1px 2px var(--gl-board-shadow), 0 18px 40px -16px var(--gl-board-shadow-wide);
+  pointer-events: none;
+}
+
+.gl-board::before {
+  position: absolute;
+  inset: -8% -6% -14%;
+  z-index: -1;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side at 32% 40%, var(--gl-spill-cyan), transparent),
+    radial-gradient(closest-side at 70% 40%, var(--gl-spill-mint), transparent),
+    radial-gradient(closest-side at 32% 88%, var(--gl-spill-coral), transparent);
+  filter: blur(48px);
+  opacity: var(--gl-hero-spill, 0.5);
+  content: "";
+}
+
+/* `:global(.light) .a` compiles to `.light` alone, so the whole selector goes inside `:global()`. */
+:global(.light .glosslint-hero-sign .gl-board) {
+  --gl-hero-spill: 0.32;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 25%), 0 22px 44px -18px rgb(15 23 42 / 55%);
+}
+
+.is-fallen .gl-board {
+  visibility: hidden;
+}
+
+/* ---- Nails: a button each, over the board's top corners. The hit area is twice the nail and at least 44px. ---- */
+
+.gl-nail {
+  position: absolute;
+  z-index: 1;
+  width: 4.5%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  /* A flat screwdriver, its blade at the hotspot. */
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none'%3E%3Cpath d='M3.5 3.5 16 16' stroke='%230b0f17' stroke-width='4.6'/%3E%3Cpath d='M3.5 3.5 16 16' stroke='%23d6dde8' stroke-width='2.4'/%3E%3Cpath d='M17 17 27 27' stroke='%230b0f17' stroke-width='9.5' stroke-linecap='round'/%3E%3Cpath d='M17 17 27 27' stroke='%23f59e0b' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M18.6 17.4 25.4 24.2' stroke='%23fff' stroke-opacity='.45' stroke-width='1.4' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E") 3 3, pointer;
+  translate: -50% -50%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gl-nail::before {
+  position: absolute;
+  inset: min(-50%, calc(50% - 22px));
+  border-radius: 50%;
+  content: "";
+}
+
+.gl-nail svg,
+.gl-falling-nail svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.gl-nail:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.gl-nail-slot {
+  stroke: var(--gl-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: rotate 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* Bright steel with a shine at the top left, so the nails read as something to turn. */
+.gl-nail-metal {
+  fill: var(--gl-steel);
+  filter: drop-shadow(-1px -1px 0 var(--gl-steel-edge));
+}
+
+.gl-nail-rim {
+  fill: none;
+  stroke: var(--gl-ink);
+  stroke-opacity: 0.9;
+}
+
+.gl-nail-shadow {
+  fill: var(--gl-nail-shadow);
+}
+
+.gl-nail-shine {
+  fill: none;
+  stroke: var(--gl-shine);
+  stroke-opacity: 0.5;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+@media (hover: hover) {
+  .gl-nail:hover .gl-nail-metal {
+    fill: var(--gl-steel-hover);
+  }
+}
+
+.gl-falling-nail {
+  position: fixed;
+  z-index: 60;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+/* Brick dust puffed out as a nail seats. The hero adds it from script, so it isn't scoped. */
+:global(.gl-dust) {
+  position: absolute;
+  pointer-events: none;
+}
+
+:global(.gl-dust > span) {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--gl-dust);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gl-nail-slot {
+    transition: none;
+  }
+}
+
+/* ---- After the fall ---- */
+
+/* Unplugged, the sign throws no light on the wall. */
+.glosslint-hero-sign:not(.is-powered) .gl-board::before {
+  opacity: 0;
+  animation: none;
+  transition: opacity 0.6s;
+}
+
+/* Over everything on the page, the header included. `useThrowable` places it with `translate`. */
+.gl-fallen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gl-fallen.is-landing {
+  pointer-events: none;
+}
+
+.gl-fallen:active {
+  cursor: grabbing;
+}
+
+.gl-fallen:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 4px;
+  border-radius: 2.1% / 4%;
+}
+
+.gl-fallen-body {
+  position: relative;
+  rotate: -1.2deg;
+  transform-origin: 50% 100%;
+}
+
+.gl-fallen-body > :deep(svg) {
+  filter: drop-shadow(0 -2px 10px var(--gl-fallen-shadow));
+}
+
+/* Where the cable leaves the board, and the nail holes, in its 760 × 400 units: points to measure from. */
+.gl-grommet,
+.gl-hole-mark {
+  position: absolute;
+  pointer-events: none;
+}
+
+.gl-grommet {
+  top: calc(284 / 400 * 100%);
+  left: calc(764 / 760 * 100%);
+}
+
+/* ---- Where things go back ---- */
+
+/* The board's outline on the wall while the fallen sign is held, with its two nail holes. */
+.gl-ghost {
+  --gl-ghost: color-mix(in oklab, var(--gl-cyan) 55%, transparent);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 95%;
+  aspect-ratio: 760 / 400;
+  border: 2px dashed var(--gl-ghost);
+  border-radius: 2.1% / 4%;
+  background: color-mix(in oklab, var(--gl-cyan) 4%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-out, border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+
+.gl-ghost.is-shown {
+  opacity: 0.6;
+}
+
+.gl-ghost.is-shown.is-near {
+  opacity: 0.85;
+}
+
+.gl-ghost.is-shown.is-ready {
+  --gl-ghost: var(--gl-cyan);
+  border-style: solid;
+  background: color-mix(in oklab, var(--gl-cyan) 10%, transparent);
+  box-shadow: 0 0 24px -4px color-mix(in oklab, var(--gl-cyan) 60%, transparent);
+  opacity: 1;
+}
+
+.gl-ghost-hole {
+  position: absolute;
+  width: 4.7%;
+  aspect-ratio: 1;
+  border: 2px solid var(--gl-ghost);
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+
+.gl-ghost-label {
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* Back on the wall and dark, the socket on the board's right edge pulses until the cable goes in. */
+.is-unplugged .gl-board .gl-grommet::before {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--gl-cyan);
+  border-radius: 50%;
+  box-shadow: 0 0 12px color-mix(in oklab, var(--gl-cyan) 60%, transparent);
+  translate: -50% -50%;
+  content: "";
+}
+
+.gl-plug-hint {
+  position: absolute;
+  top: calc(408 / 480 * 100%);
+  right: calc(68 / 800 * 100%);
+  z-index: 1;
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-unplugged .gl-board .gl-grommet::before {
+    animation: gl-socket-pulse 1.4s ease-out 0.9s infinite backwards;
+  }
+
+  .gl-plug-hint {
+    animation: gl-hint-in 0.4s ease-out 0.9s backwards;
+  }
+}
+
+@keyframes gl-socket-pulse {
+  from {
+    opacity: 1;
+    scale: 0.6;
+  }
+
+  to {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+@keyframes gl-hint-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.gl-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Copy ---- */
+
+.glosslint-hero-copy :deep(h1) {
+  max-width: 20ch;
+  color: var(--ui-text-highlighted);
+  font-size: clamp(2.25rem, 4.5vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.glosslint-hero-copy > :deep(p) {
+  max-width: 60ch;
+  margin-top: 1.25rem;
+  color: var(--ui-text-muted);
+  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+
+/* The audience switch and its snippet share one frame, drawn like the docs' code frames: the switch is the frame's
+   header, and the code block or install tabs inside drop their own frame. */
+.gl-hero-tabs {
+  --gl-frame-border: color-mix(in oklab, var(--gl-cyan, var(--ui-primary)) 20%, var(--ui-border));
+  position: relative;
+  max-width: 36rem;
+  margin-top: 1.75rem;
+  overflow: hidden;
+  border: 1px solid var(--gl-frame-border);
+  border-radius: calc(var(--ui-radius) * 2);
+  background: var(--ui-bg-muted);
+  box-shadow: 0 18px 40px -28px color-mix(in oklab, var(--gl-cyan, var(--ui-primary)) 45%, transparent);
+}
+
+.gl-hero-tablist {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.375rem;
+  border-bottom: 1px solid var(--gl-frame-border);
+}
+
+.gl-hero-tab {
+  padding: 0.3125rem 0.75rem;
+  border-radius: 0.4375rem;
+  color: var(--ui-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+
+@media (hover: hover) {
+  .gl-hero-tab:hover {
+    color: var(--ui-text-highlighted);
+  }
+}
+
+.gl-hero-tab[aria-selected="true"] {
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-primary) 35%, var(--ui-border)), 0 0 14px -6px color-mix(in oklab, var(--ui-primary) 70%, transparent);
+}
+
+/* The docs give code frames a block margin and a lit top edge; inside this frame the switch's border is the only line
+   above the code. */
+.gl-hero-tabs .gl-hero-panel > :deep(*) {
+  margin-block: 0;
+}
+
+.gl-hero-panel :deep(:is(.ck, .ct)) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.gl-hero-tabs .gl-hero-panel :deep(:is(.ck, .ct))::before {
+  display: none;
+}
+
+/* The prompt's "text" label says nothing, so its bar leaves the code and its copy button sits at the right end of the
+   audience switch, in the frame's header. The install tabs keep their copy button in their own tab row. The bar is
+   placed against the frame, and `--_ck-bar` is comark-ui's bar height, which also sets the space above the code. */
+.gl-hero-panel :deep(.ck-title) {
+  display: none;
+}
+
+.gl-hero-panel > :deep(div.ck) {
+  --_ck-bar: 0.375rem;
+  position: static;
+}
+
+.gl-hero-panel > :deep(div.ck) > .ck-bar {
+  --_comark-border: transparent;
+  top: 0;
+  right: 0;
+  left: auto;
+  height: calc(2 * 0.375rem + 1.8125rem);
+  padding: 0 0.375rem;
+  background: transparent;
+}
+
+/* The agent prompt is prose for copying, so it wraps instead of scrolling out of the box. */
+.gl-hero-panel :deep(pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.glosslint-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gl-board::before {
+    animation: gl-sign-breathe 4.5s ease-in-out 1.8s infinite alternate;
+  }
+}
+
+@keyframes gl-sign-breathe {
+  to {
+    opacity: calc(var(--gl-hero-spill, 0.5) * 0.6);
+  }
+}

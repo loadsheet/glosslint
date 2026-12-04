@@ -5,7 +5,7 @@ import { formatDoctor, formatFinding, formatFindings } from '../../../src/format
 import { DEFAULT_GLOSSARY, readGlossary } from '../../../src/glossary-text.ts'
 import { createMatcher } from '../../../src/matcher.ts'
 import type { CliFinding, Corpus } from '../../../src/types.ts'
-import { applyEdits, edit, type CommandOutput, type Files, type OutputLine, type PlaygroundFinding, type Span } from './findings.ts'
+import { applyEdits, byFile, edit, type CommandOutput, type Files, type OutputLine, type PlaygroundFinding, type Span } from './findings.ts'
 import { fixX18n, runX18n } from './x18n.ts'
 
 export const GLOSSARY = DEFAULT_GLOSSARY
@@ -120,14 +120,8 @@ function rows(findings: PlaygroundFinding[], rule: (finding: PlaygroundFinding) 
   })
 }
 
-function byFile(findings: PlaygroundFinding[]): Map<string, PlaygroundFinding[]> {
-  const files = new Map<string, PlaygroundFinding[]>()
-  for (const finding of findings) files.set(finding.file, [...files.get(finding.file) ?? [], finding])
-  return files
-}
-
 /** `eslint src`, with `glosslint()` in the config, in ESLint's default `stylish` format. */
-export async function lintSource(files: Files): Promise<CommandOutput> {
+async function lintSource(files: Files): Promise<CommandOutput> {
   const command = 'npx eslint src'
   const loaded = corpusOr(files, command)
   if ('output' in loaded) return loaded.output
@@ -161,7 +155,7 @@ function autofixes(findings: PlaygroundFinding[]) {
 }
 
 /** `x18n check`, with glosslint's plugin, on the source locale. */
-export async function checkMessages(files: Files): Promise<CommandOutput> {
+async function checkMessages(files: Files): Promise<CommandOutput> {
   const command = 'npx x18n check'
   const loaded = corpusOr(files, command)
   if ('output' in loaded) return loaded.output

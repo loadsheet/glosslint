@@ -22,10 +22,10 @@ import type { Ref } from 'vue'
 import { useEventListener, useRafFn } from '@vueuse/core'
 
 export interface Point { x: number, y: number }
-export interface Bounds { left: number, top: number, right: number, bottom: number }
-export interface Magnet { anchor: Point, target: Point, radius: number }
+interface Bounds { left: number, top: number, right: number, bottom: number }
+interface Magnet { anchor: Point, target: Point, radius: number }
 
-export interface ThrowableOptions {
+interface ThrowableOptions {
   position: Ref<Point>
   bounds: () => Bounds
   magnet?: () => Magnet | undefined
@@ -58,6 +58,67 @@ const maxTilt = 12
 const tiltOmega = 14
 const tiltDamping = 0.5
 
+interface Sample { x: number, y: number, t: number }
+interface Limits { minX: number, maxX: number, minY: number, maxY: number }
+
+function velocityOf(samples: Sample[], now: number): Point {
+  const last = samples.at(-1)
+  // Held still before letting go: no throw. A janky page can space moves ~100ms apart, so the gap allows that.
+  if (!last || now - last.t > 100) return { x: 0, y: 0 }
+  const recent = samples.filter(sample => last.t - sample.t <= sampleWindow)
+  if (recent.length < 2) return { x: 0, y: 0 }
+  const first = recent[0]!
+  const dt = Math.max(16, last.t - first.t) / 1000
+  const v = { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt }
+  const speed = Math.hypot(v.x, v.y)
+  return speed > maxSpeed ? { x: v.x / speed * maxSpeed, y: v.y / speed * maxSpeed } : v
+}
+
+function limitsOf(el: HTMLElement | undefined, b: Bounds): Limits {
+  const w = el?.offsetWidth ?? 0
+  const h = el?.offsetHeight ?? 0
+  // An element wider or taller than the bounds keeps its near edge in.
+  return {
+    minX: Math.min(b.left, b.right - w),
+    maxX: Math.max(b.left, b.right - w),
+    minY: Math.min(b.top, b.bottom - h),
+    maxY: Math.max(b.top, b.bottom - h),
+  }
+}
+
+/** One frame of a throw: moves `from` by the velocity `v`, which it updates, and says how hard it kicked the spin. */
+function flightStep(v: Point, from: Point, { minX, maxX, minY, maxY }: Limits, dt: number, onImpact: ((speed: number) => void) | undefined) {
+  let { x, y } = from
+  let spinKick = 0
+  v.y += gravity * dt
+  x += v.x * dt
+  y += v.y * dt
+  if (x < minX || x > maxX) {
+    x = Math.min(maxX, Math.max(minX, x))
+    v.x = -v.x * wallBounce
+    spinKick -= v.x * 0.02
+  }
+  if (y < minY) {
+    y = minY
+    v.y = -v.y * wallBounce
+  }
+  const onFloor = y >= maxY
+  if (onFloor) {
+    y = maxY
+    if (v.y > minBounce) {
+      onImpact?.(v.y)
+      v.y = -v.y * floorBounce
+      // A sideways throw landing tips the sign, so it rocks a little as it lands.
+      spinKick += v.x * 0.01
+    }
+    else {
+      v.y = 0
+    }
+  }
+  v.x *= Math.exp(-(onFloor ? floorFriction : airDrag) * dt)
+  return { position: { x, y }, onFloor, spinKick }
+}
+
 export function useThrowable(target: Ref<HTMLElement | undefined>, options: ThrowableOptions) {
   const { position } = options
   const dragging = ref(false)
@@ -65,7 +126,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
 
   let pointerId: number | undefined
   let offset: Point = { x: 0, y: 0 }
-  let samples: { x: number, y: number, t: number }[] = []
+  let samples: Sample[] = []
   let tilt = 0
   let spin = 0
   // One frame loop: while held it swings the tilt with the hand; after a release it flies with `flight`.
@@ -74,7 +135,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     if (delta <= 0) return
     const dt = Math.min(1 / 30, delta / 1000)
     if (flight) flyStep(flight, dt)
-    else stepTilt(velocity(timestamp).x, dt)
+    else stepTilt(velocityOf(samples, timestamp).x, dt)
   }, { immediate: false })
 
   watchEffect(() => {
@@ -87,22 +148,8 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     if (target.value) target.value.style.rotate = Math.abs(angle) < 0.01 ? '' : `${angle.toFixed(2)}deg`
   }
 
-  function limits() {
-    const el = target.value
-    const b = options.bounds()
-    const w = el?.offsetWidth ?? 0
-    const h = el?.offsetHeight ?? 0
-    // An element wider or taller than the bounds keeps its near edge in.
-    return {
-      minX: Math.min(b.left, b.right - w),
-      maxX: Math.max(b.left, b.right - w),
-      minY: Math.min(b.top, b.bottom - h),
-      maxY: Math.max(b.top, b.bottom - h),
-    }
-  }
-
   function clamp() {
-    const { minX, maxX, minY, maxY } = limits()
+    const { minX, maxX, minY, maxY } = limitsOf(target.value, options.bounds())
     position.value = {
       x: Math.min(maxX, Math.max(minX, position.value.x)),
       y: Math.min(maxY, Math.max(minY, position.value.y)),
@@ -149,7 +196,11 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     dragging.value = true
     moving.value = true
     event.preventDefault()
-    if (!options.reducedMotion?.()) hold()
+    // While held, the sign swings with the hand.
+    if (!options.reducedMotion?.()) {
+      flight = undefined
+      loop.resume()
+    }
   }
 
   function onMove(event: PointerEvent) {
@@ -161,25 +212,6 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     samples = samples.filter(sample => event.timeStamp - sample.t <= sampleWindow)
   }
 
-  function velocity(now: number): Point {
-    const last = samples.at(-1)
-    // Held still before letting go: no throw. A janky page can space moves ~100ms apart, so the gap allows that.
-    if (!last || now - last.t > 100) return { x: 0, y: 0 }
-    const recent = samples.filter(sample => last.t - sample.t <= sampleWindow)
-    if (recent.length < 2) return { x: 0, y: 0 }
-    const first = recent[0]!
-    const dt = Math.max(16, last.t - first.t) / 1000
-    const v = { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt }
-    const speed = Math.hypot(v.x, v.y)
-    return speed > maxSpeed ? { x: v.x / speed * maxSpeed, y: v.y / speed * maxSpeed } : v
-  }
-
-  // While held, the sign swings with the hand.
-  function hold() {
-    flight = undefined
-    loop.resume()
-  }
-
   function onUp(event: PointerEvent) {
     if (event.pointerId !== pointerId) return
     pointerId = undefined
@@ -188,10 +220,10 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     if (latched()) return
     if (options.reducedMotion?.()) {
       clamp()
-      position.value = { ...position.value, y: limits().maxY }
+      position.value = { ...position.value, y: limitsOf(target.value, options.bounds()).maxY }
       return rest()
     }
-    fly(event.type === 'pointercancel' ? { x: 0, y: 0 } : velocity(event.timeStamp))
+    fly(event.type === 'pointercancel' ? { x: 0, y: 0 } : velocityOf(samples, event.timeStamp))
   }
 
   // Free fall from where it is: thrown with `v`, pulled down, bounced off the sides, top and floor, slid to a stop.
@@ -202,38 +234,11 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
   }
 
   function flyStep(v: Point, dt: number) {
-    const { minX, maxX, minY, maxY } = limits()
-    let { x, y } = position.value
-    v.y += gravity * dt
-    x += v.x * dt
-    y += v.y * dt
-    if (x < minX || x > maxX) {
-      x = Math.min(maxX, Math.max(minX, x))
-      v.x = -v.x * wallBounce
-      spin -= v.x * 0.02
-    }
-    if (y < minY) {
-      y = minY
-      v.y = -v.y * wallBounce
-    }
-    const onFloor = y >= maxY
-    if (onFloor) {
-      y = maxY
-      if (v.y > minBounce) {
-        options.onImpact?.(v.y)
-        v.y = -v.y * floorBounce
-        // A sideways throw landing tips the sign, so it rocks a little as it lands.
-        spin += v.x * 0.01
-      }
-      else {
-        v.y = 0
-      }
-    }
-    const keep = Math.exp(-(onFloor ? floorFriction : airDrag) * dt)
-    v.x *= keep
-    position.value = { x, y }
-    stepTilt(onFloor ? 0 : v.x, dt)
-    if (onFloor && v.y === 0 && Math.abs(v.x) < minSpeed && Math.abs(tilt) < 0.2 && Math.abs(spin) < 2) return rest()
+    const step = flightStep(v, position.value, limitsOf(target.value, options.bounds()), dt, options.onImpact)
+    spin += step.spinKick
+    position.value = step.position
+    stepTilt(step.onFloor ? 0 : v.x, dt)
+    if (step.onFloor && v.y === 0 && Math.abs(v.x) < minSpeed && Math.abs(tilt) < 0.2 && Math.abs(spin) < 2) return rest()
   }
 
   // Let it fall from where it is, as if let go without a throw.
@@ -242,7 +247,7 @@ export function useThrowable(target: Ref<HTMLElement | undefined>, options: Thro
     loop.pause()
     clamp()
     if (options.reducedMotion?.()) {
-      position.value = { ...position.value, y: limits().maxY }
+      position.value = { ...position.value, y: limitsOf(target.value, options.bounds()).maxY }
       return
     }
     fly({ x: 0, y: 0 })

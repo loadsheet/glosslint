@@ -17,7 +17,7 @@ interface Spark {
 
 interface Flash { x: number, y: number, radius: number, age: number, life: number, white: boolean }
 
-export interface BurstOptions {
+interface BurstOptions {
   count: number
   // Direction the spray leans towards, in radians, and how far either side of it a spark can go.
   angle: number

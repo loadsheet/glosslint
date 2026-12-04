@@ -17,7 +17,7 @@ export interface QuickFix {
   edits: Edit[]
 }
 
-export type Tool = 'glosslint' | 'eslint' | 'x18n'
+type Tool = 'glosslint' | 'eslint' | 'x18n'
 
 export interface PlaygroundFinding {
   id: string
@@ -89,4 +89,11 @@ export function applies(text: string | undefined, edits: readonly Edit[]): text 
 
 export function edit(text: string, start: number, end: number, replace: string): Edit {
   return { start, end, text: replace, was: text.slice(start, end) }
+}
+
+/** The findings of each file, in the order found. */
+export function byFile(findings: PlaygroundFinding[]): Map<string, PlaygroundFinding[]> {
+  const files = new Map<string, PlaygroundFinding[]>()
+  for (const finding of findings) files.set(finding.file, [...files.get(finding.file) ?? [], finding])
+  return files
 }

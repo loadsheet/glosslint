@@ -33,7 +33,7 @@ function protocolOf(href: string) {
 function render(node: Node): VNodeChild {
   if (typeof node === 'string') return node
   const attrs = safeAttrs(node)
-  const children = node.slice(2).map(child => render(child as Node))
+  const children = node.slice(2).map(child => render(child as Node)) // Comark types the children as the whole node union
   return node[0] === 'a' && !attrs ? children : h(node[0]!, attrs, children)
 }
 const Inline = () => nodes.value!.map(render)

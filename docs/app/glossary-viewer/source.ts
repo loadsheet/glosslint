@@ -8,7 +8,7 @@ const GLOSSARY = '.agents/glossary.md'
 /** Folders whose glossaries are test data, skipped when a repo has others. */
 const SKIP = /(?:^|\/)(?:node_modules|tests?|fixtures|__fixtures__)\//
 
-export interface GitHubFile { owner: string, repo: string, ref: string, path: string }
+interface GitHubFile { owner: string, repo: string, ref: string, path: string }
 interface GitHubFolder { owner: string, repo: string, ref: string, dir: string }
 
 export type Parsed =
@@ -18,12 +18,12 @@ export type Parsed =
   | { bad: true }
 
 /** What the field holds: a GitHub file, a GitHub repo or folder to look in, another URL, or nothing to read. */
-export function parseSource(input: string): Parsed {
+function parseSource(input: string): Parsed {
   const value = input.trim()
   // GitHub owners have no dots, so `owner/…` can't be a host name.
   const short = value.match(/^([\w-]+)\/([\w.-]+)((?:\/[^/\s]+)*)\/?$/)
   if (short) {
-    const [, owner, name, rest] = short as [string, string, string, string]
+    const [, owner, name, rest] = short as [string, string, string, string] // all three groups always match
     const repo = name.replace(/\.git$/, '')
     const path = rest.slice(1)
     if (path.endsWith('.md')) return { file: { owner, repo, ref: 'HEAD', path } }
@@ -47,14 +47,14 @@ export function parseSource(input: string): Parsed {
     return { folder: { owner, repo, ref: 'HEAD', dir: '' } }
   }
   if (url.hostname === 'raw.githubusercontent.com' && parts.length > 3) {
-    const [owner, repo, ref, ...rest] = parts as [string, string, string, ...string[]]
+    const [owner, repo, ref, ...rest] = parts as [string, string, string, ...string[]] // parts.length > 3
     return { file: { owner, repo, ref, path: rest.join('/') } }
   }
   return { url: url.href }
 }
 
 /** How a GitHub file reads in the viewer, the GitHub page it links to, and its short name when it has one. */
-export function gitHubSource({ owner, repo, ref, path }: GitHubFile): GlossarySource {
+function gitHubSource({ owner, repo, ref, path }: GitHubFile): GlossarySource {
   const glossary = path === GLOSSARY || path.endsWith(`/${GLOSSARY}`)
   const dir = glossary ? path.slice(0, -GLOSSARY.length).replace(/\/$/, '') : path
   return {

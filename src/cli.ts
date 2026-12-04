@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { extname, relative, resolve, sep } from "node:path";
+import { extname, relative, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { cac } from "cac";
@@ -14,6 +14,7 @@ import { formatDoctor, formatFindings, formatFixed, toJson } from "./format.ts";
 import { DEFAULT_GLOSSARY, GLOSSARY_PROBLEMS, readGlossary } from "./glossary.ts";
 import type { GlossaryProblem } from "./glossary.ts";
 import { createMatcher } from "./matcher.ts";
+import { toPosix } from "./posix.ts";
 import { createStyle } from "./style.ts";
 import {
   explain,
@@ -150,8 +151,6 @@ function isConfigError(error: unknown): error is Error & ConfigErrorLike {
     typeof error.fix === "string"
   );
 }
-
-const toPosix = (path: string): string => path.split(sep).join("/");
 
 function displayPath(cwd: string, file: string): string {
   return toPosix(relative(cwd, file)) || ".";
