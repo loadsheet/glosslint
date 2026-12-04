@@ -1,7 +1,7 @@
 // Writes x18n glossary YAML. The `yaml` package's Document API edits the parsed file in place, so the
 // comments, entry order, key order and quoting of a shared glossary survive a merge.
 import { isAlias, isMap, isScalar, isSeq, parseDocument, Scalar, stringify } from "yaml";
-import type { Document, Pair, YAMLMap } from "yaml";
+import type { Document, YAMLMap } from "yaml";
 import type { X18nGlossaryEntry } from "./types.ts";
 
 /** Options of `mergeX18nGlossary`. */
@@ -65,7 +65,7 @@ function ordered(entry: X18nGlossaryEntry): X18nGlossaryEntry {
   };
 }
 
-const text = (node: unknown): string | undefined =>
+export const text = (node: unknown): string | undefined =>
   isScalar(node) && typeof node.value === "string" ? node.value : undefined;
 
 /** Whether the entry's `doNotTranslate` is `true`, with an alias such as `*locked` resolved to its anchor. */
@@ -215,7 +215,7 @@ function mergeEntry(
     else {
       // A new note goes right after the term, where a shared glossary writes it.
       const at = map.items.findIndex((pair) => text(pair.key) === "term") + 1;
-      map.items.splice(at, 0, doc.createPair("note", entry.note) as Pair<unknown, unknown>);
+      map.items.splice(at, 0, doc.createPair("note", entry.note));
     }
     fields.push("note");
   }
@@ -266,7 +266,7 @@ function child(doc: Document, map: YAMLMap, key: string): YAMLMap {
     throw new X18nMergeError(
       `"${key}" of "${text(map.get("term", true))}" is not a map of locales.`,
     );
-  const created = doc.createNode({}) as YAMLMap;
+  const created = doc.createNode({});
   map.set(key, created);
   return created;
 }
