@@ -77,6 +77,10 @@ const fallenBody = ref<HTMLElement>()
 const liveWire = ref<{ focus: () => void }>()
 const nailButtons = reactive<Partial<Record<Side, HTMLButtonElement>>>({})
 
+function setNailButton(side: Side, el: unknown) {
+  nailButtons[side] = el instanceof HTMLButtonElement ? el : undefined
+}
+
 const motion = usePreferredReducedMotion()
 const prefersReducedMotion = () => motion.value === 'reduce'
 const { width: windowWidth, height: windowHeight } = useWindowSize()
@@ -539,7 +543,7 @@ useEventListener('resize', onResize, { passive: true })
         <!-- doctor-disable-next-line design-system/no-inline-styles -- Computed from the wall geometry and sign motion. -->
         <button :style="{ left: `${nails[side].x / 8}%`, top: `${nails[side].y / 4.8}%` }"
           v-if="!out[side] && !fallen"
-          :ref="el => { nailButtons[side] = el instanceof HTMLButtonElement ? el : undefined }"
+          :ref="el => setNailButton(side, el)"
           type="button"
           data-motion="none"
           :class="['gl-nail', `gl-nail-${side}`]"
