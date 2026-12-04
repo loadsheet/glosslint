@@ -1,4 +1,5 @@
 {
+  "extends": "strict",
   "rules": {
     "vueuse/prefer-useclipboard": "warn",
     "vueuse/prefer-useevent-listener": "warn",
@@ -9,5 +10,6 @@
     "vueuse/prefer-usewindow-size": "warn",
     "vueuse/prefer-use-scroll-and-element": "warn",
     "vue/lifecycle/prefer-use-event-listener": "warn"
-  }
+  },
+  "exclude": ["examples/**"]
 }
