@@ -1,3 +1,4 @@
+// Finds corpus keys in a run of words, as written or inflected.
 import type { CaseMode, Term } from "../types.ts";
 import { isUpper, splitWords } from "../words.ts";
 import { ALNUM, isAllCaps, upperFirst } from "./forms.ts";

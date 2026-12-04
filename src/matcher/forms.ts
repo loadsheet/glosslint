@@ -1,3 +1,4 @@
+// Casing styles and word forms: plurals, `ed` and `ing`, and where a sentence starts.
 import type { CaseStyle } from "../types.ts";
 import { isUpper, SMALL_WORDS, splitWords, termKey, WORD } from "../words.ts";
 

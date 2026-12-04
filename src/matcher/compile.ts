@@ -1,3 +1,4 @@
+// Compiles a corpus into the maps the matcher looks words up in.
 import { caseModeOf } from "../kind.ts";
 import type { MatcherOptions } from "../matcher.ts";
 import type { Corpus } from "../types.ts";
