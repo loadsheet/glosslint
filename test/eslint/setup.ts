@@ -21,14 +21,12 @@ export const corpus = defineCorpus({
 export type RuleName = "term" | "avoid" | "comment" | "identifier";
 
 /** The rules as `glosslint()` returns them. */
-export function rulesOf(
-  options: Partial<GlosslintEslintOptions> = {},
-): Record<RuleName, Rule.RuleModule> {
+function rulesOf(options: Partial<GlosslintEslintOptions> = {}): Record<RuleName, Rule.RuleModule> {
   const [config] = glosslint({ corpus, ...options });
   return config!.plugins!.glosslint!.rules as Record<RuleName, Rule.RuleModule>;
 }
 
-const ts: Linter.Config = { languageOptions: { parser: tseslint.parser as Linter.Parser } };
+const ts: Linter.Config = { languageOptions: { parser: tseslint.parser } };
 const vue: Linter.Config = {
   languageOptions: {
     parser: vueParser,

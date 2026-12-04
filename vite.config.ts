@@ -45,5 +45,9 @@ export default defineConfig({
   lint: {
     ignorePatterns: ["**/dist/**", ".cache/**", "docs/**"],
     options: { typeAware: true, typeCheck: false },
+    rules: {
+      "typescript/no-explicit-any": "error",
+      "typescript/no-unnecessary-type-assertion": "error",
+    },
   },
 });

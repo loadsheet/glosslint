@@ -437,7 +437,7 @@ describe("term fixes converge", () => {
   });
   const config: Linter.Config[] = [
     ...glosslint({ corpus: plans, files: ["**/*.ts"] }),
-    { files: ["**/*.ts"], languageOptions: { parser: tseslint.parser as Linter.Parser } },
+    { files: ["**/*.ts"], languageOptions: { parser: tseslint.parser } },
   ];
   const fix = (code: string) =>
     new Linter({ configType: "flat" }).verifyAndFix(code, config, { filename: "file.ts" });

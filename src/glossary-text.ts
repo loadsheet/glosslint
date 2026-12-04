@@ -1,20 +1,40 @@
 // The glossary format without a file system, so a browser can read a glossary too. `glossary.ts` adds the file.
-import { defineCorpus, distance, nearest, quoteList } from "./corpus.ts";
-import inclusive from "./presets/inclusive.ts";
-import tech from "./presets/tech.ts";
+import { isOneOf, nearest, quoteList } from "./corpus.ts";
 import { literalTarget, testCorpus } from "./tools.ts";
-import type {
-  Avoid,
-  CaseMode,
-  Casing,
-  CasingKind,
-  CaseStyle,
-  Corpus,
-  Link,
-  Term,
-  TranslationDecision,
-} from "./types.ts";
-import { termKey } from "./words.ts";
+import type { Corpus, Term } from "./types.ts";
+import { squash, termKey } from "./words.ts";
+import {
+  type FieldSpec,
+  type Item,
+  type Block,
+  CORPUS_FIELDS,
+  TERM_FIELDS,
+  ALIASES,
+  PRESETS,
+  CASE_MODES,
+  CASING,
+  LOCALE,
+  LOCALE_FIELDS,
+  FIELD,
+  LINK,
+  BARE_URL,
+  isFieldLine,
+  scan,
+} from "./glossary/scan.ts";
+import {
+  type FieldNode,
+  type TermNode,
+  type Doc,
+  splitCommas,
+  parseAvoid,
+  parseLocaleItem,
+  parseDecision,
+  formPattern,
+  isAbbr,
+  itemText,
+  textOf,
+} from "./glossary/nodes.ts";
+import { trimEnd, serialize, buildTerm, buildCorpus } from "./glossary/build.ts";
 
 /** One problem `readGlossary` found in a glossary file. */
 export interface GlossaryProblem {
@@ -58,284 +78,6 @@ export const BLOCKING: ReadonlySet<string> = new Set([
 
 /** Where `fromGlossary` looks when it is given no path. */
 export const DEFAULT_GLOSSARY = ".agents/glossary.md";
-
-type FieldKind = "text" | "list" | "value";
-interface FieldSpec {
-  name: string;
-  kind: FieldKind;
-  /** Whether the field also takes a comma list on its own line. */
-  comma?: boolean;
-}
-
-const CORPUS_FIELDS: readonly FieldSpec[] = [
-  { name: "Presets", kind: "list", comma: true },
-  { name: "Allow", kind: "list", comma: true },
-  { name: "Casing", kind: "list", comma: true },
-];
-const TERM_FIELDS: readonly FieldSpec[] = [
-  { name: "What", kind: "text" },
-  { name: "How", kind: "text" },
-  { name: "Why", kind: "text" },
-  { name: "Avoid", kind: "list", comma: true },
-  { name: "Good", kind: "list" },
-  { name: "Bad", kind: "list" },
-  { name: "Links", kind: "list" },
-  { name: "Case", kind: "value" },
-  { name: "Casing", kind: "list", comma: true },
-  { name: "Translations", kind: "list", comma: true },
-  { name: "Forms", kind: "list" },
-  { name: "Hints", kind: "list" },
-];
-const ALIASES: Record<string, string> = {
-  extends: "Presets",
-  description: "What",
-  meaning: "What",
-  notes: "How",
-  nuance: "How",
-  see: "Links",
-  related: "Links",
-  "related links": "Links",
-};
-const PRESETS: Record<string, Corpus> = { tech, inclusive };
-const FIELD_NAMES = new Set([
-  ...[...CORPUS_FIELDS, ...TERM_FIELDS].map((spec) => spec.name.toLowerCase()),
-  ...Object.keys(ALIASES),
-]);
-const CASE_MODES: readonly CaseMode[] = ["exact", "spelling", "context"];
-const CASING = /^(label|header|sentence)\s+(title|sentence|lower|upper|as-written)$/;
-/** A BCP 47 tag such as `fr`, `de` or `pt-BR`. */
-const LOCALE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-/** The fields whose items are `locale: value`. */
-const LOCALE_FIELDS: ReadonlySet<string> = new Set(["Translations", "Forms", "Hints"]);
-/** A `Translations` value that keeps the term and glosses it, such as `keep (couche)`. */
-const KEEP_GLOSS = /^keep\s*\((.*)\)$/;
-
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const ITEM = /^ {0,3}([-*+])(?:[ \t]+(.*))?$/;
-const TABLE = /^ {0,3}\|/;
-const COMMENT = /^ {0,3}<!--/;
-const FIELD = /^ {0,3}([A-Za-z]+(?: [A-Za-z]+){0,2}):(?:[ \t]+(.*))?$/;
-const LINK = /^\[([^\]]*\S[^\]]*)\]\((https?:\/\/[^\s()]+)\)$/;
-const BARE_URL = /^<?(https?:\/\/[^\s<>()]+)>?$/;
-
-/**
- * Whether a line starts a field: a field name or alias of the corpus or a term, in any case, then `:`.
- * A word of four or more letters one edit from a name, such as `Avod:`, starts one too, so a typo is
- * reported instead of joining the field above it.
- */
-function isFieldLine(line: string): boolean {
-  const name = FIELD.exec(line)?.[1]?.toLowerCase();
-  if (name === undefined) return false;
-  if (FIELD_NAMES.has(name)) return true;
-  return /^[a-z]{4,}$/.test(name) && [...FIELD_NAMES].some((field) => distance(name, field) <= 1);
-}
-
-interface Item {
-  line: number;
-  bullet: string;
-  /** The text after the bullet, then each continuation line, trimmed. */
-  lines: string[];
-}
-
-interface Block {
-  kind: "h1" | "h2" | "heading" | "paragraph" | "list" | "table" | "fence" | "comment";
-  /** 1-based first and last line. */
-  start: number;
-  end: number;
-  lines: string[];
-  /** A heading's text. */
-  text?: string;
-  items?: Item[];
-  /** Whether an HTML comment runs to the end of the file with no `-->`. */
-  unclosed?: boolean;
-}
-
-/** Splits the file into Markdown blocks. Blank lines end every block but a fence. */
-function scan(lines: readonly string[]): Block[] {
-  const blocks: Block[] = [];
-  let i = 0;
-  const isBlank = (line: string | undefined) => line === undefined || line.trim() === "";
-  const startsBlock = (line: string) =>
-    HEADING.test(line) ||
-    FENCE.test(line) ||
-    ITEM.test(line) ||
-    TABLE.test(line) ||
-    COMMENT.test(line);
-  while (i < lines.length) {
-    const line = lines[i]!;
-    if (isBlank(line)) {
-      i++;
-      continue;
-    }
-    const first = i;
-    const fence = FENCE.exec(line)?.[1];
-    if (fence) {
-      i++;
-      const close = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}[ \\t]*$`);
-      while (i < lines.length && !close.test(lines[i]!)) i++;
-      i = Math.min(i + 1, lines.length);
-      blocks.push({ kind: "fence", start: first + 1, end: i, lines: lines.slice(first, i) });
-      continue;
-    }
-    // An HTML comment is a block of its own, so one right above `Allow:` doesn't pull the field into
-    // the introduction, and one right below doesn't join its last entry.
-    if (COMMENT.test(line)) {
-      while (
-        i < lines.length &&
-        !lines[i]!.slice(i === first ? line.indexOf("<!--") + 4 : 0).includes("-->")
-      )
-        i++;
-      const unclosed = i === lines.length;
-      i = Math.min(i + 1, lines.length);
-      blocks.push({
-        kind: "comment",
-        start: first + 1,
-        end: i,
-        lines: lines.slice(first, i),
-        ...(unclosed ? { unclosed } : {}),
-      });
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (heading) {
-      const level = heading[1]!.length;
-      i++;
-      blocks.push({
-        kind: level === 1 ? "h1" : level === 2 ? "h2" : "heading",
-        start: first + 1,
-        end: first + 1,
-        lines: [line],
-        text: (heading[2] ?? "").trim(),
-      });
-      continue;
-    }
-    if (TABLE.test(line)) {
-      while (i < lines.length && !isBlank(lines[i]) && TABLE.test(lines[i]!)) i++;
-      blocks.push({ kind: "table", start: first + 1, end: i, lines: lines.slice(first, i) });
-      continue;
-    }
-    if (ITEM.test(line)) {
-      const items: Item[] = [];
-      while (i < lines.length && !isBlank(lines[i])) {
-        const current = lines[i]!;
-        const item = ITEM.exec(current);
-        if (item) items.push({ line: i + 1, bullet: item[1]!, lines: [(item[2] ?? "").trim()] });
-        // A Markdown formatter indents a field line that follows a list as the last item's continuation.
-        else if (/^[ \t]+\S/.test(current) && !startsBlock(current) && !isFieldLine(current))
-          items.at(-1)!.lines.push(current.trim());
-        else break;
-        i++;
-      }
-      blocks.push({ kind: "list", start: first + 1, end: i, lines: lines.slice(first, i), items });
-      continue;
-    }
-    while (i < lines.length && !isBlank(lines[i]) && (i === first || !startsBlock(lines[i]!))) i++;
-    blocks.push({ kind: "paragraph", start: first + 1, end: i, lines: lines.slice(first, i) });
-  }
-  return blocks;
-}
-
-interface FieldNode {
-  spec: FieldSpec;
-  line: number;
-  /** A text field's paragraphs; the first starts with the text on the field's line, which may be empty. */
-  text: string[][];
-  /** A list or value field's items; a comma list on the field's line gives one item per entry. */
-  items: Item[];
-  /** Whether a list field is written as a comma list on its line or as `-` items. */
-  form: "inline" | "list";
-  /** A value field's text. */
-  value: string;
-  /** How many `-` lists follow the field. */
-  lists: number;
-}
-
-interface TermNode {
-  line: number;
-  name: string;
-  abbr: string[];
-  fields: Map<string, FieldNode>;
-}
-
-interface Doc {
-  intro: Block[];
-  corpus: Map<string, FieldNode>;
-  terms: TermNode[];
-}
-
-/** Splits a comma list, keeping commas inside backticks and, with `parens`, inside parentheses. */
-function splitCommas(text: string, { parens = false } = {}): string[] {
-  const parts: string[] = [];
-  let current = "";
-  let inCode = false;
-  let depth = 0;
-  for (const char of text) {
-    if (char === "`") inCode = !inCode;
-    else if (parens && !inCode && char === "(") depth++;
-    else if (parens && !inCode && char === ")") depth = Math.max(0, depth - 1);
-    if (char === "," && !inCode && depth === 0) {
-      parts.push(current);
-      current = "";
-    } else current += char;
-  }
-  parts.push(current);
-  return parts.map((part) => part.trim()).filter(Boolean);
-}
-
-/** `word` or `word: reason`, split at the first colon followed by a space; backticks around the word are dropped. */
-function parseAvoid(raw: string): { word: string; why?: string } {
-  const ticked = /^`([^`]*)`(?::(?:\s+([\s\S]*))?)?$/.exec(raw);
-  if (ticked) {
-    const why = ticked[2]?.trim();
-    return why ? { word: ticked[1]!.trim(), why } : { word: ticked[1]!.trim() };
-  }
-  const at = raw.search(/:(?:\s|$)/);
-  if (at < 0) return { word: raw.trim() };
-  const why = raw.slice(at + 1).trim();
-  return why ? { word: raw.slice(0, at).trim(), why } : { word: raw.slice(0, at).trim() };
-}
-
-/** `fr: route serveur` as its locale and value, split at the first colon. */
-function parseLocaleItem(raw: string): { locale: string; value: string } | undefined {
-  const at = raw.indexOf(":");
-  if (at < 0) return undefined;
-  return { locale: raw.slice(0, at).trim(), value: raw.slice(at + 1).trim() };
-}
-
-/**
- * A `Translations` value that is a decision rather than a translation: `keep`, `keep (gloss)` or
- * `translate`. Any other value, a backticked one included, is the translation.
- */
-function parseDecision(value: string): TranslationDecision | undefined {
-  if (value === "keep") return { decision: "keep" };
-  if (value === "translate") return { decision: "translate" };
-  const gloss = KEEP_GLOSS.exec(value)?.[1];
-  return gloss === undefined ? undefined : { decision: "keep-gloss", gloss: gloss.trim() };
-}
-
-/** The source of a `Forms` entry written as `` `/pattern/` ``; a bare `/api/` is a plain form. */
-function formPattern(form: string): string | undefined {
-  return /^`\/(.*)\/`$/.exec(form)?.[1];
-}
-
-/** A single word that is one capital or has a capital after its first letter, such as `DP`, `D` or `eB`. */
-function isAbbr(word: string): boolean {
-  return /^(?:\p{Lu}|\S+\p{Lu}\S*)$/u.test(word);
-}
-
-/** A capital right after a letter, as in `eBike` or `SOS`, makes a term `exact`. */
-function isExactName(name: string): boolean {
-  return /\p{L}\p{Lu}/u.test(name);
-}
-
-const itemText = (item: Item): string => item.lines.join(" ").trim();
-const textOf = (node: FieldNode): string =>
-  node.text
-    .flat()
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ");
 
 class Reader {
   readonly problems: GlossaryProblem[] = [];
@@ -758,7 +500,7 @@ class Reader {
       bad(node.line, `${name} is empty.`, `Write a value after "${name}:", or remove the field.`);
       return;
     }
-    if (name === "Case" && !CASE_MODES.includes(node.value as CaseMode))
+    if (name === "Case" && !isOneOf(CASE_MODES, node.value))
       bad(node.line, `Case is "${node.value}".`, `Use ${quoteList(CASE_MODES)}.`);
     const locales = new Map<string, string>();
     for (const item of node.items) {
@@ -903,146 +645,9 @@ function patternError(source: string): string | undefined {
     new RegExp(source, "u");
     return undefined;
   } catch (error) {
-    return `${(error as Error).message}.`;
+    // `new RegExp` throws only a SyntaxError.
+    return `${(error as SyntaxError).message}.`;
   }
-}
-
-const squash = (text: string): string => text.trim().replace(/\s+/g, " ").toLowerCase();
-
-function trimEnd(line: string): string {
-  return line.replace(/\s+$/, "");
-}
-
-/**
- * The canonical text of a glossary that has only fixable problems: one blank line between the title,
- * each introduction block, the corpus fields and each term, and none inside a term or the corpus fields.
- */
-function serialize(doc: Doc): string {
-  const sections: string[] = ["# Glossary"];
-  for (const block of doc.intro) sections.push(block.lines.map(trimEnd).join("\n"));
-  const fields = (map: Map<string, FieldNode>, specs: readonly FieldSpec[]) =>
-    specs.flatMap((spec) => {
-      const node = map.get(spec.name);
-      return node ? [renderField(node)] : [];
-    });
-  const corpus = fields(doc.corpus, CORPUS_FIELDS);
-  if (corpus.length) sections.push(corpus.join("\n"));
-  for (const term of doc.terms)
-    sections.push(
-      [
-        `## ${term.name}${term.abbr.length ? ` (${term.abbr.join(", ")})` : ""}`,
-        ...fields(term.fields, TERM_FIELDS),
-      ].join("\n"),
-    );
-  return `${sections.join("\n\n")}\n`;
-}
-
-/** A field's lines; the paragraphs of a text field after its first are set off by blank lines. */
-function renderField(node: FieldNode): string {
-  const { name, kind } = node.spec;
-  if (kind === "text") {
-    const [first = [""], ...rest] = node.text;
-    return [[`${name}:${first[0] ? ` ${first[0]}` : ""}`, ...first.slice(1)], ...rest]
-      .map((paragraph) => paragraph.join("\n"))
-      .join("\n\n");
-  }
-  if (kind === "value") return `${name}: ${node.value}`;
-  const items = node.items.filter((item) => itemText(item) !== "");
-  if (node.form === "inline") return `${name}: ${items.map(itemText).join(", ")}`;
-  return [
-    `${name}:`,
-    ...items.flatMap((item) => [
-      `- ${item.lines[0]}`,
-      ...item.lines.slice(1).map((line) => `  ${line}`),
-    ]),
-  ].join("\n");
-}
-
-function buildTerm(node: TermNode): Term {
-  const term: Term = { term: node.name };
-  const field = (name: string) => node.fields.get(name);
-  const items = (name: string) => field(name)?.items.map(itemText).filter(Boolean) ?? [];
-  const text = (name: string) => {
-    const found = field(name);
-    return found ? textOf(found) : "";
-  };
-  if (text("What")) term.description = text("What");
-  if (text("How")) term.nuance = text("How");
-  if (text("Why")) term.why = text("Why");
-  if (node.abbr.length) term.abbr = node.abbr;
-  const avoid: (string | Avoid)[] = items("Avoid").map((raw) => {
-    const parsed = parseAvoid(raw);
-    return parsed.why ? { word: parsed.word, why: parsed.why } : parsed.word;
-  });
-  if (avoid.length) term.avoid = avoid;
-  const good = items("Good");
-  const bad = items("Bad");
-  if (good.length || bad.length)
-    term.examples = { ...(good.length ? { good } : {}), ...(bad.length ? { bad } : {}) };
-  const links: Link[] = items("Links").flatMap((raw) => {
-    const match = LINK.exec(raw);
-    return match ? [{ title: match[1]!.trim(), url: match[2]! }] : [];
-  });
-  if (links.length) term.links = links;
-  const casing = parseCasing(items("Casing"));
-  if (Object.keys(casing).length) term.casing = casing;
-  const translations: [string, string][] = [];
-  const decisions: [string, TranslationDecision][] = [];
-  for (const [locale, value] of localeItems(items("Translations"))) {
-    const decision = parseDecision(value);
-    if (decision) decisions.push([locale, decision]);
-    else translations.push([locale, value]);
-  }
-  if (translations.length) term.translations = Object.fromEntries(translations);
-  if (decisions.length) term.decisions = Object.fromEntries(decisions);
-  const forms: [string, string[]][] = [];
-  const patterns: [string, string[]][] = [];
-  for (const [locale, value] of localeItems(items("Forms"))) {
-    const entries = splitCommas(value);
-    const sources = entries.flatMap((form) => formPattern(form) ?? []);
-    const plain = entries.filter((form) => formPattern(form) === undefined);
-    if (plain.length) forms.push([locale, plain]);
-    if (sources.length) patterns.push([locale, sources]);
-  }
-  if (forms.length) term.forms = Object.fromEntries(forms);
-  if (patterns.length) term.patterns = Object.fromEntries(patterns);
-  const hints = localeItems(items("Hints"));
-  if (hints.length) term.hints = Object.fromEntries(hints);
-  const mode = field("Case")?.value as CaseMode | undefined;
-  if (mode) term.case = mode;
-  // Casing without Case makes the term `context`, as in defineCorpus, whatever its name.
-  else if (!term.casing && isExactName(node.name)) term.case = "exact";
-  return term;
-}
-
-/** `fr: route serveur` items as `[locale, value]` pairs, in file order. */
-function localeItems(raw: readonly string[]): [string, string][] {
-  return raw.map((text) => {
-    const { locale, value } = parseLocaleItem(text)!;
-    return [locale, value];
-  });
-}
-
-/** `label sentence, sentence as-written` as a `Casing`. */
-function parseCasing(pairs: readonly string[]): Casing {
-  const casing: Casing = {};
-  for (const pair of pairs) {
-    const [, kind, style] = CASING.exec(pair)!;
-    casing[kind as CasingKind] = style as CaseStyle;
-  }
-  return casing;
-}
-
-function buildCorpus(doc: Doc, terms: Term[]): Corpus {
-  const items = (name: string) => doc.corpus.get(name)?.items.map(itemText).filter(Boolean) ?? [];
-  const casing = parseCasing(items("Casing"));
-  const allow = items("Allow");
-  return defineCorpus({
-    extends: items("Presets").map((name) => PRESETS[name]!),
-    terms,
-    ...(allow.length ? { allow } : {}),
-    ...(Object.keys(casing).length ? { casing } : {}),
-  });
 }
 
 /** Reports every avoid word that is a term of the file. */

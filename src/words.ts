@@ -25,6 +25,22 @@ export interface Token {
   end: number;
 }
 
+/** Lowercase, trimmed, with each run of whitespace one space, for comparing spellings. */
+export function squash(text: string): string {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Escapes the characters a regular expression reads as syntax. */
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The text with single spaces and a closing period, unless it already ends a sentence or a clause. */
+export function endSentence(text: string): string {
+  const trimmed = text.trim().replace(/\s+/g, " ");
+  return /[.!?:]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
 /**
  * Starts a reason that opens a sentence with a capital, so "riders confuse it" reads "Riders confuse it". A
  * first word with a capital of its own, such as `eBike`, stays as written.

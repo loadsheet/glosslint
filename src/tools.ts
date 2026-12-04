@@ -1,6 +1,7 @@
 import { kindOf } from "./kind.ts";
 import type { DiglotEntryInput, DiglotGlossaryEntry } from "./diglot-merge.ts";
-import { createMatcher, inflect, plural } from "./matcher.ts";
+import { createMatcher } from "./matcher.ts";
+import { inflect, plural } from "./matcher/forms.ts";
 import inclusive from "./presets/inclusive.ts";
 import tech from "./presets/tech.ts";
 import type {
@@ -11,7 +12,7 @@ import type {
   TranslationDecision,
   X18nGlossaryEntry,
 } from "./types.ts";
-import { capitalise, splitWords, termKey } from "./words.ts";
+import { capitalise, endSentence, escapeRegExp, splitWords, squash, termKey } from "./words.ts";
 
 /** A translation as written, without the backticks around it when one code span is the whole value, as in `` `keep` ``. */
 export function literalTarget(value: string): string {
@@ -61,11 +62,6 @@ function isBare(term: Term): boolean {
     term.case !== "context" &&
     !term.casing
   );
-}
-
-function sentence(text: string): string {
-  const trimmed = text.trim().replace(/\s+/g, " ");
-  return /[.!?:]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 /** A reason written as an aside: "Racks are unpowered." reads "racks are unpowered". */
@@ -127,10 +123,10 @@ function spellingName(term: Term): string {
 
 function markdownEntry(term: Term): string {
   const lines = [`## ${term.term}`];
-  if (term.description) lines.push(sentence(term.description));
+  if (term.description) lines.push(endSentence(term.description));
   const bullets = [
-    term.nuance && sentence(term.nuance),
-    term.why && sentence(term.why),
+    term.nuance && endSentence(term.nuance),
+    term.why && endSentence(term.why),
     ...writingLines(term),
   ];
   const avoid = avoidList(term);
@@ -164,7 +160,7 @@ export interface ExplainMatch {
 }
 
 function mentionPattern(term: Term): RegExp {
-  const words = splitWords(term.term).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const words = splitWords(term.term).map(escapeRegExp);
   return new RegExp(
     `(?<![\\p{L}\\p{N}])${words.join("[\\s\\-‐‑_]*")}(?:e?s)?(?![\\p{L}\\p{N}])`,
     "iu",
@@ -179,8 +175,6 @@ function byKey<T>(map: ReadonlyMap<string, T>, key: string): T | undefined {
     (key.endsWith("es") ? map.get(key.slice(0, -2)) : undefined)
   );
 }
-
-const squash = (text: string): string => text.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** The terms a word or phrase is about: as a term, an abbreviation, a form or an avoid word, else the terms it mentions. */
 export function explainMatches(corpus: Corpus, query: string): ExplainMatch[] {
@@ -219,7 +213,7 @@ export function explainMatches(corpus: Corpus, query: string): ExplainMatch[] {
   if (asForm) add(asForm, `"${query.trim()}" is a form of ${asForm.term}.`);
   const asAvoid = byKey(avoids, key);
   if (asAvoid) {
-    const why = asAvoid.why ? ` ${sentence(capitalise(asAvoid.why))}` : "";
+    const why = asAvoid.why ? ` ${endSentence(capitalise(asAvoid.why))}` : "";
     add(asAvoid.term, `"${asAvoid.word}" is an avoid word for ${asAvoid.term.term}.${why}`);
   }
   if (matches.length > 0) return matches;
@@ -252,9 +246,9 @@ function explainEntry(corpus: Corpus, match: ExplainMatch): string {
   const { term } = match;
   const lines: (string | undefined)[] = [
     match.note,
-    term.description && sentence(term.description),
-    term.nuance && sentence(term.nuance),
-    term.why && sentence(term.why),
+    term.description && endSentence(term.description),
+    term.nuance && endSentence(term.nuance),
+    term.why && endSentence(term.why),
     ...writingLines(term),
   ];
   const avoid = avoidList(term);
@@ -306,7 +300,7 @@ export function toX18nGlossary(
     }
     const description = (short ? [term.description] : [term.description, term.nuance])
       .filter((part): part is string => Boolean(part))
-      .map(sentence)
+      .map(endSentence)
       .join(" ");
     // Glosses read as diglot's own x18n export writes them, after the description.
     const note = [description, glosses.join("; ")].filter(Boolean).join(" ");
@@ -322,8 +316,6 @@ export function toX18nGlossary(
     };
   });
 }
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A spelling as a pattern: special characters escaped, and a space or hyphen inside it optional. */
 const spellingPattern = (text: string): string =>

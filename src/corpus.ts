@@ -1,6 +1,6 @@
 import { GlosslintConfigError } from "./errors.ts";
 import type { Casing, Corpus, CorpusInput, Term } from "./types.ts";
-import { termKey } from "./words.ts";
+import { squash, termKey } from "./words.ts";
 
 const INPUT_FIELDS = ["extends", "terms", "allow", "casing", "wholeLabel"] as const;
 const TERM_FIELDS = [
@@ -74,7 +74,7 @@ export function nearest(name: string, fields: readonly string[]): string | undef
   return bestDistance <= Math.max(2, Math.floor(name.length / 3)) ? best : undefined;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -102,10 +102,13 @@ function checkFields(
   }
 }
 
+/** `Array.isArray`, narrowing to `unknown[]` rather than `any[]`. */
+function isList(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
 function isStringList(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "")
-  );
+  return isList(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
 }
 
 function checkStringList(value: unknown, field: string, fail: Fail): void {
@@ -152,7 +155,14 @@ function checkDecisions(value: unknown, fail: Fail): void {
     );
 }
 
-function checkTerm(input: unknown, index: number): Term {
+/** Whether `value` is one of `values`, read from input whose type nobody checked. */
+export function isOneOf<T>(values: readonly T[], value: unknown): value is T {
+  return values.some((item) => item === value);
+}
+
+/** Checks a term from input whose type nobody checked, such as a corpus module written in JavaScript. */
+function checkTerm(term: Term, index: number): void {
+  const input: unknown = term;
   const name = isRecord(input) && typeof input.term === "string" ? input.term : undefined;
   const fail: Fail = (code, why, fix) => {
     throw new GlosslintConfigError({
@@ -168,9 +178,8 @@ function checkTerm(input: unknown, index: number): Term {
       `Entry ${index + 1} of "terms" is not an object.`,
       `Write it as { term: "…" }.`,
     );
-  const term = input as Record<string, unknown>;
   checkFields(
-    term,
+    input,
     TERM_FIELDS,
     name === undefined ? `entry ${index + 1} of "terms"` : `term "${name}"`,
     fail,
@@ -184,40 +193,38 @@ function checkTerm(input: unknown, index: number): Term {
       `Add the words to use, such as { term: "Dock" }.`,
     );
   for (const field of ["description", "nuance", "why"] as const) {
-    if (term[field] !== undefined && typeof term[field] !== "string")
+    if (input[field] !== undefined && typeof input[field] !== "string")
       fail(
         CONFIG_ERRORS.badType,
         `"${field}" must be a string.`,
         `Write it as one sentence in quotes.`,
       );
   }
-  if (term.case !== undefined && !CASE_MODES.includes(term.case as never))
+  if (input.case !== undefined && !isOneOf(CASE_MODES, input.case))
     fail(
       CONFIG_ERRORS.badCase,
-      `"case" is ${JSON.stringify(term.case)}.`,
+      `"case" is ${JSON.stringify(input.case)}.`,
       `Use ${quoteList(CASE_MODES)}.`,
     );
-  checkCasing(term.casing, `term "${name}"`, fail);
-  if (term.skip !== undefined) {
-    const bad = Array.isArray(term.skip)
-      ? term.skip.find((item) => !SKIPS.includes(item as never))
-      : term.skip;
-    if (!Array.isArray(term.skip) || bad !== undefined)
+  checkCasing(input.casing, `term "${name}"`, fail);
+  if (input.skip !== undefined) {
+    const bad = isList(input.skip) ? input.skip.find((item) => !isOneOf(SKIPS, item)) : input.skip;
+    if (!isList(input.skip) || bad !== undefined)
       fail(
         CONFIG_ERRORS.badSkip,
         `"skip" has ${JSON.stringify(bad)}.`,
         `Use a list of ${quoteList(SKIPS)}, such as ["lower", "upper"].`,
       );
   }
-  checkStringList(term.abbr, "abbr", fail);
-  if (term.avoid !== undefined) {
-    if (!Array.isArray(term.avoid))
+  checkStringList(input.abbr, "abbr", fail);
+  if (input.avoid !== undefined) {
+    if (!isList(input.avoid))
       fail(
         CONFIG_ERRORS.badType,
         `"avoid" must be a list.`,
         `Write it as ["word", { word: "…", why: "…" }].`,
       );
-    for (const avoid of term.avoid as unknown[]) {
+    for (const avoid of input.avoid) {
       if (isRecord(avoid)) {
         checkFields(avoid, AVOID_FIELDS, `an avoid word of "${name}"`, fail);
         if (avoid.why !== undefined && typeof avoid.why !== "string")
@@ -234,36 +241,33 @@ function checkTerm(input: unknown, index: number): Term {
           `An avoid word of "${name}" is empty or not a string.`,
           `Write each one as "word" or { word: "…", why: "…" }.`,
         );
-      if (
-        (word as string).trim().replace(/\s+/g, " ").toLowerCase() ===
-        name.trim().replace(/\s+/g, " ").toLowerCase()
-      )
+      if (squash(word) === squash(name))
         fail(
           CONFIG_ERRORS.avoidIsTerm,
-          `"${word as string}" is both the term and one of its avoid words.`,
+          `"${word}" is both the term and one of its avoid words.`,
           `Remove it from "avoid". To require one casing, set case: "exact".`,
         );
     }
   }
-  if (term.examples !== undefined) {
-    if (!isRecord(term.examples))
+  if (input.examples !== undefined) {
+    if (!isRecord(input.examples))
       fail(
         CONFIG_ERRORS.badType,
         `"examples" must be an object.`,
         `Write it as { good: ["…"], bad: ["…"] }.`,
       );
-    checkFields(term.examples, EXAMPLE_FIELDS, `the examples of "${name}"`, fail);
-    checkStringList(term.examples.good, "examples.good", fail);
-    checkStringList(term.examples.bad, "examples.bad", fail);
+    checkFields(input.examples, EXAMPLE_FIELDS, `the examples of "${name}"`, fail);
+    checkStringList(input.examples.good, "examples.good", fail);
+    checkStringList(input.examples.bad, "examples.bad", fail);
   }
-  if (term.links !== undefined) {
-    if (!Array.isArray(term.links))
+  if (input.links !== undefined) {
+    if (!isList(input.links))
       fail(
         CONFIG_ERRORS.badType,
         `"links" must be a list.`,
         `Write it as [{ title: "…", url: "https://…" }].`,
       );
-    for (const link of term.links as unknown[]) {
+    for (const link of input.links) {
       if (!isRecord(link))
         fail(
           CONFIG_ERRORS.badType,
@@ -279,12 +283,11 @@ function checkTerm(input: unknown, index: number): Term {
         );
     }
   }
-  checkLocaleMap(term.forms, "forms", true, fail);
-  checkLocaleMap(term.translations, "translations", false, fail);
-  checkLocaleMap(term.patterns, "patterns", true, fail);
-  checkLocaleMap(term.hints, "hints", false, fail);
-  checkDecisions(term.decisions, fail);
-  return term as unknown as Term;
+  checkLocaleMap(input.forms, "forms", true, fail);
+  checkLocaleMap(input.translations, "translations", false, fail);
+  checkLocaleMap(input.patterns, "patterns", true, fail);
+  checkLocaleMap(input.hints, "hints", false, fail);
+  checkDecisions(input.decisions, fail);
 }
 
 function checkCasing(value: unknown, where: string, fail: Fail): void {
@@ -295,14 +298,14 @@ function checkCasing(value: unknown, where: string, fail: Fail): void {
       `"casing" of ${where} must be an object.`,
       `Write it as { label: "title", header: "upper", sentence: "sentence" }.`,
     );
-  for (const [kind, style] of Object.entries(value as Record<string, unknown>)) {
-    if (!CASING_KINDS.includes(kind as never))
+  for (const [kind, style] of Object.entries(value)) {
+    if (!isOneOf(CASING_KINDS, kind))
       fail(
         CONFIG_ERRORS.badCasing,
         `"casing" of ${where} has the kind "${kind}".`,
         `Use ${quoteList(CASING_KINDS)}.`,
       );
-    if (!CASE_STYLES.includes(style as never))
+    if (!isOneOf(CASE_STYLES, style))
       fail(
         CONFIG_ERRORS.badCasing,
         `"casing.${kind}" of ${where} is ${JSON.stringify(style)}.`,
@@ -311,7 +314,7 @@ function checkCasing(value: unknown, where: string, fail: Fail): void {
   }
 }
 
-function isCorpus(value: unknown): value is Corpus {
+export function isCorpus(value: unknown): value is Corpus {
   return (
     isRecord(value) &&
     value.kind === "glosslint.corpus" &&
@@ -337,7 +340,7 @@ export function defineCorpus(input: CorpusInput): Corpus {
   const raw: unknown = input;
   if (!isRecord(raw))
     fail(CONFIG_ERRORS.badType, `defineCorpus takes an object.`, `Pass { extends, terms, allow }.`);
-  checkFields(raw as Record<string, unknown>, INPUT_FIELDS, "the corpus", fail);
+  checkFields(raw, INPUT_FIELDS, "the corpus", fail);
   if (input.extends !== undefined && !Array.isArray(input.extends))
     fail(
       CONFIG_ERRORS.badType,
@@ -373,8 +376,8 @@ export function defineCorpus(input: CorpusInput): Corpus {
   }
 
   const own = new Map<string, Term>();
-  for (const [index, raw] of (input.terms ?? []).entries()) {
-    const term = checkTerm(raw, index);
+  for (const [index, term] of (input.terms ?? []).entries()) {
+    checkTerm(term, index);
     const key = termKey(term.term);
     const previous = own.get(key);
     if (previous)

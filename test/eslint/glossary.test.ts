@@ -20,7 +20,7 @@ afterEach(() => {
 /** An app's flat config: the parsers it brings, then glosslint's. */
 function appConfig(configs: Linter.Config[]): Linter.Config[] {
   return [
-    { files: ["**/*.ts"], languageOptions: { parser: tseslint.parser as Linter.Parser } },
+    { files: ["**/*.ts"], languageOptions: { parser: tseslint.parser } },
     {
       files: ["**/*.vue"],
       languageOptions: {

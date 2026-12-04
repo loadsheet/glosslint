@@ -2,12 +2,19 @@
 // parsed file with the `yaml` Document API, and then writes back only the entries it changed, spliced into
 // the source by their ranges, so every other entry, the comments, `style` and the line wrapping of a
 // hand-kept file stay byte for byte.
-import { Document, isMap, isScalar, isSeq, parseDocument, Scalar, stringify, YAMLSeq } from "yaml";
-import type { Node, Pair, YAMLMap } from "yaml";
-import { matchKey, X18nMergeError } from "./x18n-merge.ts";
-
-/** A diglot decision: keep the term as written, keep it with a gloss, or translate it. */
-export type DiglotDecision = "keep" | "keep-gloss" | "translate";
+import {
+  Document,
+  isMap,
+  isNode,
+  isScalar,
+  isSeq,
+  parseDocument,
+  Scalar,
+  stringify,
+  YAMLSeq,
+} from "yaml";
+import type { Node, YAMLMap } from "yaml";
+import { matchKey, text, X18nMergeError } from "./x18n-merge.ts";
 
 /** One entry of a diglot glossary, `GlossaryEntry` in `@diglot/core`. */
 export type DiglotGlossaryEntry = {
@@ -21,12 +28,6 @@ export type DiglotGlossaryEntry = {
   | { decision: "translate"; target?: string; accept?: string[] }
   | { decision: "keep-gloss"; gloss: string }
 );
-
-/** A diglot glossary file, `Glossary` in `@diglot/core`. */
-export interface DiglotGlossary {
-  terms: DiglotGlossaryEntry[];
-  style?: string[];
-}
 
 /** One glossary term to merge into a diglot glossary. */
 export interface DiglotEntryInput {
@@ -67,9 +68,6 @@ const KEY_ORDER = [
   "gloss",
   "accept",
 ] as const;
-
-const text = (node: unknown): string | undefined =>
-  isScalar(node) && typeof node.value === "string" ? node.value : undefined;
 
 /** The entry with its keys in diglot's order and without the fields its decision doesn't use. */
 function ordered(entry: DiglotGlossaryEntry): Record<string, unknown> {
@@ -137,7 +135,7 @@ export function mergeDiglotGlossary(
     throw new X18nMergeError(
       "The file's `terms` is not a list of entries, such as `- term: layer`.",
     );
-  const list: YAMLSeq = found ?? (doc.createNode([]) as YAMLSeq);
+  const list: YAMLSeq = found ?? doc.createNode([]);
   if (!found) root.set("terms", list);
 
   const byTerm = new Map<string, YAMLMap[]>();
@@ -264,10 +262,11 @@ function insert(
   const rank = KEY_ORDER.indexOf(key);
   let at = 0;
   map.items.forEach((pair, index) => {
-    const other = KEY_ORDER.indexOf(text(pair.key) as (typeof KEY_ORDER)[number]);
+    const name = text(pair.key);
+    const other = KEY_ORDER.findIndex((known) => known === name);
     if (other !== -1 && other < rank) at = index + 1;
   });
-  map.items.splice(at, 0, doc.createPair(key, value) as Pair<unknown, unknown>);
+  map.items.splice(at, 0, doc.createPair(key, value));
 }
 
 /**
@@ -303,12 +302,14 @@ function splice(
   created: Node[],
 ): string | undefined {
   if (list.flow || !list.range || list.items.length === 0) return undefined;
-  const first = list.items[0] as Node;
-  if (!first.range || !/-[ \t]+$/.test(source.slice(0, first.range[0]))) return undefined;
+  const first = list.items[0];
+  if (!isNode(first) || !first.range || !/-[ \t]+$/.test(source.slice(0, first.range[0])))
+    return undefined;
   const dash = source.lastIndexOf("-", first.range[0]);
   const pairs = isMap(doc.contents) ? doc.contents.items : [];
-  const keyNode = pairs.find((pair) => text(pair.key) === "terms")?.key as Node | undefined;
-  const indentSeq = !keyNode?.range || columnAt(source, dash) > columnAt(source, keyNode.range[0]);
+  const keyNode = pairs.find((pair) => text(pair.key) === "terms")?.key;
+  const keyRange = isNode(keyNode) ? keyNode.range : undefined;
+  const indentSeq = !keyRange || columnAt(source, dash) > columnAt(source, keyRange[0]);
 
   const edits: { start: number; end: number; text: string }[] = [];
   for (const map of changed) {
@@ -321,8 +322,8 @@ function splice(
     edits.push({ start, end, text: body.join("\n") + trailing });
   }
   if (created.length > 0) {
-    const last = list.items.at(-1) as Node;
-    if (!last.range) return undefined;
+    const last = list.items.at(-1);
+    if (!isNode(last) || !last.range) return undefined;
     const at = last.range[1];
     const indent = " ".repeat(columnAt(source, dash));
     const seq = new YAMLSeq();

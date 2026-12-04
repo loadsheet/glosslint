@@ -12,7 +12,6 @@ export interface FormatOptions {
   files?: number;
 }
 
-const CODES: readonly FindingCode[] = ["GLOSSLINT_TERM", "GLOSSLINT_AVOID", "GLOSSLINT_CASE"];
 const FIX_VERBS = { autofix: "Change to", suggestion: "Use", rename: "Rename to" } as const;
 
 function isCliFinding(finding: Finding | CliFinding): finding is CliFinding {
@@ -72,7 +71,11 @@ export function formatFindings(
 
 /** The JSON the CLI prints: `{ findings, summary }`, with `fixed` in the summary after `--fix`. */
 export function toJson(findings: CliFinding[], files: number, fixed?: number): CliReport {
-  const counts = Object.fromEntries(CODES.map((code) => [code, 0])) as Record<FindingCode, number>;
+  const counts: Record<FindingCode, number> = {
+    GLOSSLINT_TERM: 0,
+    GLOSSLINT_AVOID: 0,
+    GLOSSLINT_CASE: 0,
+  };
   for (const finding of findings) counts[finding.code]++;
   return {
     findings,
