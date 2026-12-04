@@ -1,6 +1,7 @@
 import { kindOf } from "./kind.ts";
 import type { DiglotEntryInput, DiglotGlossaryEntry } from "./diglot-merge.ts";
-import { createMatcher, inflect, plural } from "./matcher.ts";
+import { createMatcher } from "./matcher.ts";
+import { inflect, plural } from "./matcher/forms.ts";
 import inclusive from "./presets/inclusive.ts";
 import tech from "./presets/tech.ts";
 import type {

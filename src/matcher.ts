@@ -1,5 +1,4 @@
 import type {
-  CaseMode,
   CaseStyle,
   Corpus,
   Finding,
@@ -9,242 +8,41 @@ import type {
   Term,
   TextKind,
 } from "./types.ts";
-import { caseModeOf } from "./kind.ts";
+import { capitalise, endSentence, isUpper, splitWords, tokenize, WORD_GAP } from "./words.ts";
+import { type MatcherState, compile } from "./matcher/compile.ts";
 import {
-  capitalise,
-  endSentence,
-  escapeRegExp,
-  isUpper,
-  SMALL_WORDS,
-  splitWords,
-  termKey,
-  tokenize,
-  WORD,
-  WORD_GAP,
-} from "./words.ts";
+  applyStyle,
+  atSentenceStart,
+  hasLower,
+  inflect,
+  isAllCaps,
+  keepCapitals,
+  lowerCase,
+  periodsFit,
+  plural,
+  spaced,
+  squash,
+  upperFirst,
+  withSuffix,
+} from "./matcher/forms.ts";
+import {
+  type AvoidEntry,
+  type Entry,
+  type Found,
+  type Hit,
+  type Word,
+  identifierStyle,
+  identifierWords,
+  inflected,
+  longest,
+  lookup,
+  separatorOf,
+} from "./matcher/lookup.ts";
 
 /** Options for `createMatcher`. */
 export interface MatcherOptions {
   /** Report avoid words inside identifiers too. Off by default, since renaming touches every caller. */
   identifierAvoid?: boolean;
-}
-
-interface Entry {
-  term: Term;
-  /** The form to write, with any leading or trailing symbols such as the `++` of `Notepad++`. */
-  canonical: string;
-  mode: CaseMode | "abbr";
-  skip: ReadonlySet<string>;
-  /** The canonical form's words without its symbols, lowercased. */
-  words: string[];
-  /** Symbols the canonical form starts with, such as the `.` of `.NET`, which must stand right before the word. */
-  lead: string;
-  /** Symbols the canonical form ends with, such as the `#` of `C#`, which must stand right after the word. */
-  trail: string;
-}
-
-interface AvoidEntry {
-  term: Term;
-  entry: Entry;
-  word: string;
-  why?: string;
-  caseSensitive: boolean;
-  /** The `ed` or `ing` the avoid word ends with, which the fix keeps, or "". */
-  ending: string;
-}
-
-interface Hit<T> {
-  value: T;
-  start: number;
-  end: number;
-  /** Index of the first word past the hit. */
-  next: number;
-  /** The ending as written past the matched form, such as `s`, `ES`, `ed` or `ing`, or "". */
-  suffix: string;
-  /** Letters to drop from the end of the canonical form before the ending goes on: the `e` of `cache` before `ing`, the `ing` of `prerendering`. */
-  cut: number;
-  /** Whether the ending is `ed` or `ing`, or a form of a term that ends in `ing`, which only a different spelling reports. */
-  verb: boolean;
-}
-
-/** A key found as written or as one of its inflected forms. */
-interface Found<T> {
-  value: T;
-  /** Letters of the key past the form, which the text holds as the ending. */
-  suffix: number;
-  cut?: number;
-  verb?: boolean;
-}
-
-interface Word {
-  key: string;
-  start: number;
-  end: number;
-}
-
-const ALNUM = /[\p{L}\p{N}]/u;
-
-const hasLower = (text: string): boolean => /\p{Ll}/u.test(text);
-const isAllCaps = (text: string): boolean => /\p{Lu}.*\p{Lu}/u.test(text) && !hasLower(text);
-const upperFirst = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** Keeps a word's capitals when it has one past its first letter, such as `DP` or `eBike`. */
-const keepsCapitals = (word: string): boolean => /^.+\p{Lu}/u.test(word);
-
-/**
- * Words in parentheses keep their case ("(from dock)"), and the first word after a dash or colon
- * starts again, as in "Rentals - At Another Dock".
- */
-function titleCase(text: string): string {
-  return text.replace(WORD, (word, offset: number) => {
-    const before = text.slice(0, offset);
-    if (before.split("(").length > before.split(")").length) return word;
-    const first = !/\p{L}/u.test(before) || /[-–—:]\s*$/.test(before);
-    if (!first && SMALL_WORDS.has(word.toLowerCase())) return word.toLowerCase();
-    return word === word.toLowerCase() ? upperFirst(word) : word;
-  });
-}
-
-function lowerCase(text: string): string {
-  return text.replace(WORD, (word) => (keepsCapitals(word) ? word : word.toLowerCase()));
-}
-
-function sentenceCase(text: string, atStart: boolean): string {
-  const lower = lowerCase(text);
-  return atStart ? upperFirst(lower) : lower;
-}
-
-function applyStyle(style: CaseStyle, text: string, atStart: boolean): string {
-  if (style === "title") return titleCase(text);
-  if (style === "sentence") return sentenceCase(text, atStart);
-  if (style === "lower") return lowerCase(text);
-  if (style === "upper") return text.toUpperCase();
-  return text;
-}
-
-function squash(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, " ");
-}
-
-/** Words joined by single spaces, without periods, so `Approx. time` and `Approx-time` compare equal. */
-function spaced(text: string): string {
-  return text
-    .replace(/\./g, "")
-    .replace(/[\s\-‐‑_]+/g, " ")
-    .trim();
-}
-
-/** Whether `written` is `word` with some of its periods left out, ignoring case and word gaps. */
-function periodsFit(written: string, word: string): boolean {
-  // A period inside a word, as in `Node.js`, is part of that word, not a gap.
-  const flat = (text: string) =>
-    text
-      .toLowerCase()
-      .replace(/(?<=[\p{L}\p{N}])\.(?=[\p{L}\p{N}])/gu, "")
-      .replace(/[\s\-‐‑_]+/g, "");
-  const w = flat(written);
-  const a = flat(word);
-  let j = 0;
-  for (const char of a) {
-    if (char === w[j]) j++;
-    else if (char !== ".") return false;
-  }
-  return j === w.length;
-}
-
-/** Splits `C++` into "", "C" and "++": the symbols before the first letter or digit, the rest, and the symbols after the last. */
-function symbols(text: string): { lead: string; core: string; trail: string } {
-  const lead = /^[^\p{L}\p{N}]*/u.exec(text)![0];
-  const trail = /[^\p{L}\p{N}]*$/u.exec(text.slice(lead.length))![0];
-  return { lead, core: text.slice(lead.length, text.length - trail.length), trail };
-}
-
-/** Writes `canonical` with the writer's capitals: each word starts as the writer's letter at that place does. */
-function keepCapitals(canonical: string, surface: string): string {
-  if (isAllCaps(surface)) return canonical.toUpperCase();
-  const letters = Array.from(surface).filter((char) => ALNUM.test(char));
-  const chars = Array.from(canonical);
-  let index = 0;
-  let out = "";
-  for (const [position, char] of chars.entries()) {
-    if (!ALNUM.test(char)) {
-      out += char;
-      continue;
-    }
-    const wordStart = position === 0 || !ALNUM.test(chars[position - 1]!);
-    const written = letters[index++];
-    out +=
-      wordStart && written !== undefined
-        ? isUpper(written)
-          ? char.toUpperCase()
-          : char.toLowerCase()
-        : char;
-  }
-  return index === letters.length ? out : canonical;
-}
-
-/** Adds `s`, or `es` after `s`, `x`, `z`, `ch` and `sh`, in capitals when `word` is all caps. */
-export function plural(word: string): string {
-  const ending = /(?:s|x|z|ch|sh)$/i.test(word) ? "es" : "s";
-  return word + (isAllCaps(word) ? ending.toUpperCase() : ending);
-}
-
-/**
- * The `ed` or `ing` that `word` ends with where `canonical` ends with the same word without it, as
- * `automatically imported` does for Auto-import, so the fix is "auto-imported". Else "".
- */
-function endingOf(word: string, canonical: string): string {
-  const last = splitWords(word).at(-1)?.toLowerCase() ?? "";
-  const key = termKey(canonical);
-  for (const ending of ["ing", "ed"]) {
-    if (!last.endsWith(ending)) continue;
-    const stem = last.slice(0, -ending.length);
-    if (!(stem.length >= 3 && (key.endsWith(stem) || key.endsWith(`${stem}e`)))) continue;
-    // `canceling` avoided for Cancel wants another form than glosslint writes, so its fix is the term.
-    return termKey(inflect(canonical, ending)) === termKey(word) ? "" : ending;
-  }
-  return "";
-}
-
-/**
- * Adds `ed` or `ing` to `word`. After a final `e`, `ed` adds only `d` (freed, tied). Before `ing`,
- * `ie` becomes `y` (tying), `ee`, `ye` and `oe` keep their `e` (freeing, dyeing, hoeing), and any
- * other final `e` drops (caching).
- */
-export function inflect(word: string, ending: string): string {
-  if (ending === "") return word;
-  const upper = isAllCaps(word);
-  let out = word + ending;
-  if (/e$/i.test(word)) {
-    if (ending === "ed") out = `${word}d`;
-    else if (/ie$/i.test(word)) out = `${word.slice(0, -2)}ying`;
-    else if (!/[eyo]e$/i.test(word)) out = `${word.slice(0, -1)}ing`;
-  }
-  return upper ? out.toUpperCase() : out;
-}
-
-function withSuffix(replace: string, suffix: string, abbr: boolean): string {
-  if (suffix === "") return replace;
-  if (hasLower(replace) || abbr) return replace + suffix.toLowerCase();
-  return replace + suffix;
-}
-
-/** Words whose period ends the word, not the sentence, beside those the corpus writes with one, such as `hrs.`. */
-const DOTTED_WORDS = ["e.g.", "i.e.", "vs.", "approx.", "incl.", "excl.", "avg.", "no."];
-
-/**
- * Whether a term at `start` begins a sentence. After a colon, either case is right, so the writer's
- * first letter decides. A period after a word in `dotted`, such as `hrs.`, ends no sentence.
- */
-function atSentenceStart(text: string, start: number, dotted: ReadonlySet<string>): boolean {
-  const before = text.slice(0, start);
-  if (/^[\s\p{Ps}\p{Pi}"'*_•-]*$/u.test(before)) return true;
-  // Each plural form after `|` ("{count} day | {count} days") starts again.
-  if (/\|\s*[\p{Ps}\p{Pi}"'*_]*$/u.test(before)) return true;
-  const end = /(\S*)([.!?:])["'\p{Pf}\p{Pe}]*\s+[\p{Ps}\p{Pi}"'*_]*$/u.exec(before);
-  if (!end) return false;
-  if (end[2] === ":") return isUpper(text.charAt(start));
-  return !(end[2] === "." && dotted.has(`${end[1]!.toLowerCase()}.`));
 }
 
 function makeFinding(
@@ -279,133 +77,6 @@ function makeFinding(
   };
 }
 
-/** Finds a key in `map`, as written or as a plural ending in `s` or `es`. */
-function lookup<T>(map: ReadonlyMap<string, T>, key: string): Found<T> | undefined {
-  const exact = map.get(key);
-  if (exact) return { value: exact, suffix: 0 };
-  if (key.length > 2 && key.endsWith("s")) {
-    const single = map.get(key.slice(0, -1));
-    if (single) return { value: single, suffix: 1 };
-    const es = key.endsWith("es") ? map.get(key.slice(0, -2)) : undefined;
-    if (es) return { value: es, suffix: 2 };
-  }
-  return undefined;
-}
-
-/**
- * Words of a term in another form: `ed` and `ing` endings, with the `e` of `cache` dropped before
- * `ing`, from `verbs`; and the stem forms of a term that ends in `ing`, so `prerendered` and
- * `prerenders` find Prerendering, from `stems`. A doubled consonant, as in `shipped`, is not read.
- */
-function inflected<T>(
-  verbs: ReadonlyMap<string, T>,
-  stems: ReadonlyMap<string, T>,
-  key: string,
-): Found<T> | undefined {
-  const tries: Array<[stem: string, suffix: number, cut: number, map: ReadonlyMap<string, T>]> = [];
-  if (key.endsWith("ing"))
-    tries.push([key.slice(0, -3), 3, 0, verbs], [`${key.slice(0, -3)}e`, 3, 1, verbs]);
-  if (key.endsWith("ed"))
-    tries.push([key.slice(0, -2), 2, 0, verbs], [key.slice(0, -1), 1, 0, verbs]);
-  // A stem is its term's key without `ing`, so the term's own canonical form loses three letters.
-  tries.push([key, 0, 3, stems]);
-  if (key.endsWith("s")) tries.push([key.slice(0, -1), 1, 3, stems]);
-  if (key.endsWith("ed")) tries.push([key.slice(0, -2), 2, 3, stems]);
-  for (const [stem, suffix, cut, map] of tries) {
-    if (stem.length < 3) continue;
-    const value = map.get(stem);
-    if (value) return { value, suffix, cut, verb: true };
-  }
-  return undefined;
-}
-
-/** The longest run of words from `index` whose joined key `find` knows, up to `max` words. */
-function longest<T>(
-  text: string,
-  words: readonly Word[],
-  index: number,
-  max: number,
-  gap: (between: string) => boolean,
-  find: (key: string) => Found<T> | ReadonlyArray<Found<T> | undefined> | undefined,
-  accept: (hit: Hit<T>) => Hit<T> | undefined = (hit) => hit,
-): Hit<T> | undefined {
-  let count = 1;
-  while (
-    count < max &&
-    index + count < words.length &&
-    gap(text.slice(words[index + count - 1]!.end, words[index + count]!.start))
-  )
-    count++;
-  for (let n = count; n >= 1; n--) {
-    const run = words.slice(index, index + n);
-    const found = find(run.map((word) => word.key).join(""));
-    const start = run[0]!.start;
-    const end = run.at(-1)!.end;
-    for (const candidate of [found].flat()) {
-      if (!candidate) continue;
-      const hit = accept({
-        value: candidate.value,
-        start,
-        end,
-        next: index + n,
-        suffix: text.slice(end - candidate.suffix, end),
-        cut: candidate.cut ?? 0,
-        verb: candidate.verb ?? false,
-      });
-      if (hit) return hit;
-    }
-  }
-  return undefined;
-}
-
-function identifierWords(text: string): Word[] {
-  const words: Word[] = [];
-  let cursor = 0;
-  for (const word of splitWords(text)) {
-    const found = text.indexOf(word, cursor);
-    if (found === -1) continue;
-    cursor = found + word.length;
-    // `splitWords` keeps a `$` inside a word, as in `$dockCount`: the rename leaves it in place.
-    const lead = /^[^\p{L}\p{N}]*/u.exec(word)?.[0].length ?? 0;
-    const trail = /[^\p{L}\p{N}]*$/u.exec(word)?.[0].length ?? 0;
-    const start = found + lead;
-    const end = Math.max(start, cursor - trail);
-    const key = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    if (key) words.push({ key, start, end });
-  }
-  return words;
-}
-
-/**
- * The separator `part` uses: `_` or `-` between its words, none between camel humps, and for a
- * single word the one joining it to a neighbouring word of `identifier`. A leading `_`, as in
- * `_dockCount`, joins no words, so it is not a separator.
- */
-function separatorOf(part: string, identifier: string, start: number, end: number): string {
-  const inner = /[\p{L}\p{N}]([_-])[\p{L}\p{N}]/u.exec(part)?.[1];
-  if (inner) return inner;
-  if (splitWords(part).length > 1) return "";
-  const before = identifier[start - 1] ?? "";
-  if (/[_-]/.test(before) && ALNUM.test(identifier[start - 2] ?? "")) return before;
-  const after = identifier[end] ?? "";
-  if (/[_-]/.test(after) && ALNUM.test(identifier[end + 1] ?? "")) return after;
-  return "";
-}
-
-/** Writes words in the casing style of `part`, the matched words of an identifier: snake, kebab or camel. */
-function identifierStyle(words: readonly string[], part: string, separator: string): string {
-  const upper = isAllCaps(part);
-  if (upper) return words.join(separator || "_").toUpperCase();
-  if (separator) return words.join(separator);
-  const camel = words.map((word, index) => (index === 0 ? word : upperFirst(word))).join("");
-  return isUpper(part.charAt(0)) ? upperFirst(camel) : camel;
-}
-
-function allowPattern(phrase: string): RegExp {
-  const body = phrase.trim().split(/\s+/).map(escapeRegExp).join("[\\s\\-‐‑_]+");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?:e?s)?(?![\\p{L}\\p{N}])`, "giu");
-}
-
 /** The reason of the term's avoid entry written like `written`, such as `pre-rendered: One word.` */
 function spellingWhy(term: Term, written: string): string | undefined {
   const flat = (text: string) => spaced(text).toLowerCase();
@@ -437,136 +108,6 @@ function againstSlash(text: string, hit: { start: number; end: number }): boolea
     !/\p{Lu}/u.test(text.slice(hit.start, hit.end)) &&
     (text[hit.start - 1] === "/" || text[hit.end] === "/")
   );
-}
-
-/** A corpus compiled for matching. */
-interface MatcherState {
-  corpus: Corpus;
-  options: MatcherOptions;
-  terms: Map<string, Entry>;
-  abbrs: Map<string, Entry>;
-  /** The keys `tokenize` keeps as one word: those of exact terms and abbreviations. */
-  keep: Set<string>;
-  /** Terms that take `ed` and `ing`. */
-  verbs: Map<string, Entry>;
-  /** Terms ending in `ing`, by their key without it. */
-  stems: Map<string, Entry>;
-  avoids: Map<string, AvoidEntry>;
-  allow: RegExp[];
-  /** Words whose period ends no sentence. */
-  dotted: Set<string>;
-  termLimit: number;
-  avoidLimit: number;
-}
-
-/** The corpus's terms and abbreviations by key, and the most words any of them has. */
-function compileTerms(corpus: Corpus) {
-  const terms = new Map<string, Entry>();
-  const abbrs = new Map<string, Entry>();
-  const keep = new Set<string>();
-  let maxWords = 1;
-  // `defineCorpus` lists terms from lowest to highest precedence, so a later abbreviation or avoid word wins.
-  for (const term of corpus.terms) {
-    const key = termKey(term.term);
-    const { lead, core, trail } = symbols(term.term);
-    const entry: Entry = {
-      term,
-      canonical: term.term,
-      mode: caseModeOf(term),
-      skip: new Set(term.skip),
-      words: splitWords(core || term.term).map((word) => word.toLowerCase()),
-      lead,
-      trail,
-    };
-    terms.set(key, entry);
-    if (entry.mode === "exact") keep.add(key);
-    maxWords = Math.max(maxWords, entry.words.length);
-    for (const abbr of term.abbr ?? []) {
-      const abbrKey = termKey(abbr);
-      const parts = symbols(abbr);
-      const words = splitWords(parts.core || abbr).map((w) => w.toLowerCase());
-      abbrs.set(abbrKey, {
-        ...entry,
-        canonical: abbr,
-        mode: "abbr",
-        words,
-        lead: parts.lead,
-        trail: parts.trail,
-      });
-      keep.add(abbrKey);
-      maxWords = Math.max(maxWords, words.length);
-    }
-  }
-  return { terms, abbrs, keep, maxWords };
-}
-
-/** The terms' avoid words by key, and the most words any of them has. */
-function compileAvoids(
-  terms: ReadonlyMap<string, Entry>,
-  findForm: (key: string) => Found<Entry> | undefined,
-) {
-  const avoids = new Map<string, AvoidEntry>();
-  let maxAvoidWords = 1;
-  for (const entry of terms.values()) {
-    for (const avoid of entry.term.avoid ?? []) {
-      const { word, why } = typeof avoid === "string" ? { word: avoid, why: undefined } : avoid;
-      const key = termKey(word);
-      // An avoid word with a term's key is a spelling of that term, which the TERM pass reports, and
-      // so is one split by a space or hyphen with the key of a term's form, such as `pre-rendered`.
-      // `canceling`, written as one word, is a form the writer wants avoided.
-      if (terms.has(key) || (/[\s\-‐‑_]/.test(word.trim()) && findForm(key))) continue;
-      avoids.delete(key);
-      avoids.set(key, {
-        term: entry.term,
-        entry,
-        word,
-        ...(why ? { why } : {}),
-        caseSensitive: /\p{Lu}{2}/u.test(word),
-        ending: endingOf(word, entry.canonical),
-      });
-      maxAvoidWords = Math.max(maxAvoidWords, splitWords(word).length);
-    }
-  }
-  return { avoids, maxAvoidWords };
-}
-
-function compile(corpus: Corpus, options: MatcherOptions): MatcherState {
-  const { terms, abbrs, keep, maxWords } = compileTerms(corpus);
-  // Only words take `ed` and `ing`: an exact term is a name, and a term with symbols, such as `C#`, takes no ending.
-  const verbs = new Map<string, Entry>();
-  const stems = new Map<string, Entry>();
-  for (const [key, entry] of terms) {
-    if (entry.mode === "exact" || entry.lead || entry.trail) continue;
-    verbs.set(key, entry);
-    if (key.length > 5 && key.endsWith("ing") && /ing$/i.test(entry.canonical))
-      stems.set(key.slice(0, -3), entry);
-  }
-  const { avoids, maxAvoidWords } = compileAvoids(
-    terms,
-    (key) => lookup(terms, key) ?? inflected(verbs, stems, key),
-  );
-  const dotted = new Set(DOTTED_WORDS);
-  for (const written of [
-    ...[...terms.values(), ...abbrs.values()].map((entry) => entry.canonical),
-    ...[...avoids.values()].map((avoid) => avoid.word),
-  ]) {
-    const last = written.split(/\s+/).at(-1)!;
-    if (last.endsWith(".")) dotted.add(last.toLowerCase());
-  }
-  return {
-    corpus,
-    options,
-    terms,
-    abbrs,
-    keep,
-    verbs,
-    stems,
-    avoids,
-    allow: corpus.allow.map(allowPattern),
-    dotted,
-    termLimit: maxWords + 1,
-    avoidLimit: maxAvoidWords + 1,
-  };
 }
 
 const textGap = (between: string): boolean => WORD_GAP.test(between);
