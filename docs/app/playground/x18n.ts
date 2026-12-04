@@ -8,7 +8,7 @@ import { edit, lineColumn, type Files, type PlaygroundFinding, type QuickFix } f
 const LOCALE_FILE = /^locales\/([\w-]+)\.json$/
 
 /** The messages of the locale file at `path`. Valid JSON that isn't an object of messages is X18N2003. */
-export function parseTree(text: string, path: string): MessageTree {
+function parseTree(text: string, path: string): MessageTree {
   const tree: unknown = JSON.parse(text)
   if (!isMessageTree(tree)) throw errors.X18N2003({ path })
   return tree
