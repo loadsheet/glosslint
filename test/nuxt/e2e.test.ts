@@ -4,17 +4,18 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 const example = fileURLToPath(new URL("../../examples/nuxt/", import.meta.url));
 const bin = (name: string) => join(example, "node_modules/.bin", name);
+const copies = join(example, ".cache/e2e");
 
 /**
  * A copy of the example with `modules` in another order, and another ESLint config when given, inside
  * the example so Node resolves its dependencies from there.
  */
 function variant(name: string, modules: string[], eslintConfig?: string): string {
-  const dir = join(example, ".cache/e2e", name);
+  const dir = join(copies, name);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   for (const path of [".agents", "app", "i18n", "eslint.config.mjs"])
@@ -51,6 +52,9 @@ function lint(dir: string): Record<string, string[]> {
 
 // Each test runs Nuxt and ESLint, which takes seconds on a busy machine.
 describe("examples/nuxt", { timeout: 180_000 }, () => {
+  // ESLint doesn't read .gitignore, so copies left behind would show up in `eslint .` inside the example.
+  afterAll(() => rmSync(copies, { recursive: true, force: true }));
+
   const findings = {
     "app/app.vue": ["4 glosslint/avoid"],
     "i18n/locales/en.yml": ["2 glosslint/term"],
