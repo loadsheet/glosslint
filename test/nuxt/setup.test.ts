@@ -206,6 +206,65 @@ describe("glosslint/nuxt", () => {
     expect(configs?.configs[1]).toContain('"ignores":["app/messages/fr.yml"]');
   });
 
+  it("merges `i18n` with the module tuple as Nuxt Kit does", () => {
+    const root = app();
+    const { warnings, configs } = setup(
+      root,
+      {},
+      {
+        modules: ["@nuxt/eslint", ["@nuxtjs/i18n", { locales: twoLocales.locales }]],
+        i18n: { defaultLocale: "en" },
+      },
+    );
+    expect(warnings).toEqual([]);
+    expect(configs?.configs[0]).toContain('files: ["i18n/locales/en.yml"]');
+    expect(configs?.configs[1]).toContain('"ignores":["i18n/locales/fr.yml"]');
+  });
+
+  it("infers the source from the locales left by `bundle.onlyLocales`", () => {
+    const root = app();
+    for (const onlyLocales of ["en", ["en"]]) {
+      const { warnings, configs } = setup(
+        root,
+        {},
+        { i18n: { locales: twoLocales.locales, bundle: { onlyLocales } } },
+      );
+      expect(warnings).toEqual([]);
+      expect(configs?.configs[0]).toContain('files: ["i18n/locales/en.yml"]');
+      expect(configs?.configs[1]).toContain('"ignores":["i18n/locales/fr.yml"]');
+    }
+  });
+
+  it("resolves i18n 9's `restructureDir: false` from `srcDir`, with no default `langDir`", () => {
+    const root = app();
+    const { configs } = setup(
+      root,
+      {},
+      {
+        layers: [
+          {
+            rootDir: root,
+            srcDir: join(root, "app"),
+            i18n: { ...twoLocales, restructureDir: false },
+          },
+        ],
+      },
+    );
+    expect(configs?.configs[0]).toContain('files: ["app/en.yml"]');
+    expect(configs?.configs[1]).toContain('"ignores":["app/fr.yml"]');
+  });
+
+  it.each([
+    [{ langDir: "" }, "i18n/"],
+    [{ restructureDir: "" }, "locales/"],
+    [{ restructureDir: "", langDir: "" }, ""],
+  ])("keeps empty path options %j as i18n 10 does", (paths, dir) => {
+    const root = app();
+    const { configs } = setup(root, {}, { i18n: { ...twoLocales, ...paths } });
+    expect(configs?.configs[0]).toContain(`files: ["${dir}en.yml"]`);
+    expect(configs?.configs[1]).toContain(`"ignores":["${dir}fr.yml"]`);
+  });
+
   it("counts bare locale codes alongside file-backed layers", () => {
     const root = app();
     const { configs, warnings } = setup(

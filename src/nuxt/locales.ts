@@ -62,7 +62,10 @@ export function i18nLayers(layers: readonly NuxtLayerLike[]): I18nLayer[] {
     const inlineBundle = isRecord(inline.bundle) ? inline.bundle : {};
     const onlyLocales = bundle.onlyLocales;
     const restructureDir = options.restructureDir ?? inline.restructureDir;
-    const messages = optionalString(options.langDir ?? inline.langDir) ?? "locales";
+    // i18n 9 with `restructureDir: false` reads `langDir` from `srcDir` and defaults it to "".
+    const messages =
+      optionalString(options.langDir ?? inline.langDir) ??
+      (restructureDir === false ? "" : "locales");
     result.push({
       packaged: /[/\\]node_modules[/\\]/.test(config.rootDir),
       i18n: {
@@ -138,8 +141,8 @@ export interface LocaleFiles {
 
 /**
  * Where `@nuxtjs/i18n` reads each locale's files: `<layer>/<restructureDir>/<langDir>/<file>`, with its
- * defaults `i18n` and `locales` (9.x and 10.x). A file the source locale shares with another stays
- * linted.
+ * defaults `i18n` and `locales` (9.x and 10.x), or `<srcDir>/<langDir>/<file>` with `restructureDir:
+ * false` (9.x). A file the source locale shares with another stays linted.
  */
 export function localeFilesOf(layers: readonly I18nLayer[], sourceLocale?: string): LocaleFiles {
   const source = new Set<string>();

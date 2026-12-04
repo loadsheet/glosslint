@@ -114,7 +114,7 @@ The source locale is the first of these that is set:
 2. `i18n.defaultLocale`
 3. The only locale, after applying `i18n.bundle.onlyLocales`
 
-The module reads the `file` or `files` declared in each layer's `i18n` config or `@nuxtjs/i18n` module tuple. It looks under `<layer>/<restructureDir ?? "i18n">/<langDir ?? "locales">/<file>`. With `restructureDir: false` in i18n 9, it resolves `langDir` from the layer's `srcDir` instead. Bare locale codes and layers in `node_modules` count toward source selection, but files in those packaged layers aren't linted automatically. A file the source locale shares with another locale is linted.
+The module reads the `file` or `files` declared in each layer's `i18n` config and `@nuxtjs/i18n` module tuple, merged as i18n merges them. It looks under `<layer>/<restructureDir ?? "i18n">/<langDir ?? "locales">/<file>`. With `restructureDir: false` in i18n 9, it resolves `langDir` from the layer's `srcDir` instead, and `langDir` defaults to `srcDir` itself. An empty `restructureDir` or `langDir` means the parent folder, as in i18n. Bare locale codes and layers in `node_modules` count toward source selection, but files in those packaged layers aren't linted automatically. A file the source locale shares with another locale is linted.
 
 Locales registered dynamically by another module aren't detected. Pass `glosslint.localeFiles` to select source files explicitly. An explicit list overrides source-locale inference: detected locale files that don't match the globs are skipped, even if another ESLint config parses them. `localeFiles: false` or failed inference without an explicit list skips every detected locale file.
 
