@@ -85,7 +85,7 @@ Here is one finding from `examples/basic`:
 - [Nuxt and vue-i18n](https://glosslint.loadsheet.dev/integrations/nuxt): add `"glosslint/nuxt"` to `modules` and `eslint .` lints Vue, TypeScript and the `@nuxtjs/i18n` source locale through `@nuxt/eslint`. It also checks the glossary when Nuxt starts.
 - [Oxlint](https://glosslint.loadsheet.dev/integrations/oxlint): add `"glosslint/oxlint"` to `jsPlugins` in `.oxlintrc.json` to run the four rules on JavaScript, TypeScript and Vue `<script>` blocks (Oxlint JS plugins are alpha).
 - [x18n](https://glosslint.loadsheet.dev/integrations/x18n): check source-locale messages and hard-coded strings, and pass the corpus to `toX18nGlossary` for x18n's glossary.
-- [CLI](https://glosslint.loadsheet.dev/integrations/cli): checks Markdown, MDX and text files and fixes them with `--fix`, tests term examples, prints corpora and explains words from the terminal.
+- [CLI](https://glosslint.loadsheet.dev/integrations/cli): checks Markdown, MDX and text files and fixes them with `--fix`, adopts a large docs tree with `--update-baseline` and `--baseline`, tests term examples, prints corpora and explains words from the terminal.
 
 ## Doctor
 

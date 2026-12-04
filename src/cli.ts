@@ -1,12 +1,21 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { extname, relative, resolve } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, extname, relative, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { cac } from "cac";
 import { tree } from "readerly/tree";
 import { escapePath, glob, isDynamicPattern } from "tinyglobby";
 import pkg from "../package.json" with { type: "json" };
+import { applyBaseline, parseBaseline, stringifyBaseline, toBaseline } from "./baseline.ts";
+import type { Baseline } from "./baseline.ts";
 import { checkFileText, fixFileText } from "./check-text.ts";
 import { isCorpus } from "./corpus.ts";
 import { isBareSpecifier, resolveCorpusModule } from "./corpus-module.ts";
@@ -59,6 +68,10 @@ export interface CheckOptions extends CommandOptions {
   ext?: string;
   /** Write every autofix into the files, then report what is left. */
   fix?: boolean;
+  /** Report only findings the baseline file does not list. A bare flag reads the default file. */
+  baseline?: string | boolean;
+  /** Write the findings to the baseline file and exit 0. A bare flag writes the default file. */
+  updateBaseline?: string | boolean;
 }
 
 /** Options of `glosslint print`. */
@@ -113,6 +126,8 @@ export const CLI_ERRORS = {
 } as const;
 
 const DEFAULT_EXTENSIONS = ["md", "mdx", "txt"];
+/** Not `glossary.md`, so no folder's glossary lookup can read it. */
+export const DEFAULT_BASELINE = ".agents/glossary-baseline.json";
 const MARKDOWN = new Set([".md", ".mdx", ".markdown"]);
 
 /** An error the CLI prints as a tree and exits 2 on: a bad corpus or a bad command line. */
@@ -294,6 +309,44 @@ export async function collectFiles(
   return [...files].sort((a, b) => displayPath(cwd, a).localeCompare(displayPath(cwd, b)));
 }
 
+const baselinePath = (given: string | boolean): string =>
+  typeof given === "string" ? given : DEFAULT_BASELINE;
+
+function readBaseline(path: string, shown: string): Baseline {
+  const baseline = parseBaseline(readFileSync(path, "utf8"));
+  if (!baseline)
+    throw usage(
+      `"${shown}" is not a valid baseline.`,
+      "Move the file aside and rerun glosslint check with the full original paths and --update-baseline for that file.",
+    );
+  return baseline;
+}
+
+function baselineOutput(
+  cwd: string,
+  given: string,
+  loaded: LoadedCorpus,
+  files: readonly string[],
+) {
+  const path = resolve(cwd, given);
+  const output = statSync(path, { bigint: true, throwIfNoEntry: false });
+  const aliases = (input: string) => {
+    if (path === input) return true;
+    if (!output) return false;
+    const source = statSync(input, { bigint: true });
+    return source.dev === output.dev && source.ino === output.ino;
+  };
+  const fix = `Write it to another file, such as ${DEFAULT_BASELINE}.`;
+  if (basename(path) === "glossary.md" || aliases(loaded.file))
+    throw usage(`The baseline "${given}" would overwrite the glossary or corpus.`, fix);
+  if (files.some(aliases)) throw usage(`The baseline "${given}" is a checked input.`, fix);
+  if (output) {
+    if (!output.isFile()) throw usage(`The baseline "${given}" is not a regular file.`, fix);
+    readBaseline(path, given);
+  }
+  return { path, given };
+}
+
 function useColor(options: CommandOptions, io: CliIo): boolean {
   return options.color ?? io.color ?? false;
 }
@@ -323,11 +376,27 @@ export async function runCheck(
   const extensions = parseExtensions(options.ext);
   const loaded = await loadCorpus(io.cwd, options);
   const matcher = createMatcher(loaded.corpus);
+  const updateTo =
+    options.updateBaseline === undefined || options.updateBaseline === false
+      ? undefined
+      : baselinePath(options.updateBaseline);
+  let baseline: Baseline | undefined;
+  if (updateTo === undefined && options.baseline !== undefined && options.baseline !== false) {
+    const file = baselinePath(options.baseline);
+    if (!existsSync(resolve(io.cwd, file)))
+      throw usage(
+        `The baseline "${file}" does not exist.`,
+        "Write it with glosslint check and --update-baseline for that file.",
+      );
+    baseline = readBaseline(resolve(io.cwd, file), file);
+  }
   // The glossary names every avoid word, so checking it would only report the glossary itself.
   const files = (await collectFiles(paths, io.cwd, extensions)).filter(
     (file) => loaded.from !== "glossary" || file !== loaded.file,
   );
-  const findings: CliFinding[] = [];
+  const output =
+    updateTo === undefined ? undefined : baselineOutput(io.cwd, updateTo, loaded, files);
+  let findings: CliFinding[] = [];
   let fixed = 0;
   let fixedFiles = 0;
   for (const file of files) {
@@ -347,8 +416,30 @@ export async function runCheck(
     }
     findings.push(...result.findings);
   }
+  if (output !== undefined) {
+    const entries = toBaseline(findings);
+    mkdirSync(dirname(output.path), { recursive: true });
+    writeFileSync(output.path, stringifyBaseline(entries));
+    if (format === "json")
+      io.stdout(
+        `${JSON.stringify(toJson(findings, files.length, options.fix ? fixed : undefined), null, 2)}\n`,
+      );
+    else
+      io.stdout(
+        `Wrote ${count(findings.length, "finding")} in ${entries.entries.length} ${entries.entries.length === 1 ? "entry" : "entries"} to ${toPosix(output.given)}.\n`,
+      );
+    return 0;
+  }
+  let baselined: { suppressed: number; stale: number } | undefined;
+  if (baseline) {
+    const shown = new Set(files.map((path) => displayPath(io.cwd, path)));
+    const result = applyBaseline(findings, baseline, shown);
+    findings = result.findings;
+    baselined = { suppressed: result.suppressed, stale: result.stale };
+  }
   if (format === "json") {
     const report = toJson(findings, files.length, options.fix ? fixed : undefined);
+    if (baselined) report.summary.baseline = baselined;
     io.stdout(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     const color = useColor(options, io);
@@ -359,6 +450,10 @@ export async function runCheck(
           : formatFindings(findings, { color, files: files.length })
       }\n`,
     );
+    if (baselined)
+      io.stdout(
+        `Baseline: ${count(baselined.suppressed, "finding")} suppressed, ${baselined.stale} no longer occur${baselined.stale > 0 ? " (run --update-baseline with the full original paths and the same baseline file to shrink it)" : ""}.\n`,
+      );
   }
   return findings.length > 0 ? 1 : 0;
 }
@@ -660,6 +755,11 @@ export async function main(argv: readonly string[], io: CliIo = defaultIo()): Pr
     .option("--format <format>", "Output format: text or json", { default: "text" })
     .option("--ext <list>", "Extensions read in folders, comma-separated (default: md,mdx,txt)")
     .option("--fix", "Write every finding with one replacement into the files")
+    .option(
+      "--baseline [file]",
+      `Report only findings the baseline lacks (default: ${DEFAULT_BASELINE})`,
+    )
+    .option("--update-baseline [file]", "Write the findings to the baseline and exit 0")
     .option("--color", colorOption)
     .action((paths: string[], options: CheckOptions) => {
       run = () => runCheck(paths, options, io);
