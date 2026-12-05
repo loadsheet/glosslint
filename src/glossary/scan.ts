@@ -56,7 +56,7 @@ export const LINK = /^\[([^\]]*\S[^\]]*)\]\((https?:\/\/[^\s()]+)\)$/;
 export const BARE_URL = /^<?(https?:\/\/[^\s<>()]+)>?$/;
 
 /**
- * Whether a line starts a field: a field name or alias of the corpus or a term, in any case, then `:`.
+ * Whether a line starts a field: a field name of the corpus or a term, in any case, then `:`.
  * A word of four or more letters one edit from a name, such as `Avod:`, starts one too, so a typo is
  * reported instead of joining the field above it.
  */

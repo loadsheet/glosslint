@@ -3,7 +3,7 @@
 ## Dock
 what: A powered stand where one bike is locked.
 Avoid: station
-Note: Racks are unpowered.
+Parents: Station
 Case: loud
 
 ## Station

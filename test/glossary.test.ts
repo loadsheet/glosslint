@@ -439,8 +439,8 @@ Hints:
     expect(problem).toEqual({
       code: "GLOSSLINT_G004",
       line: 5,
-      why: '"Note" is not a field.',
-      fix: 'Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations", "Forms" or "Hints", or reword the line so it does not start with "Note:".',
+      why: '"Parents" is not a field.',
+      fix: 'Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations", "Forms" or "Hints", or reword the line so it does not start with "Parents:".',
       fixable: false,
       term: "Dock",
     });
