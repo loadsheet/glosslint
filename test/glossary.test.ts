@@ -172,11 +172,17 @@ describe("readGlossary", () => {
       result.problems.map((problem) => `${problem.code} ${problem.line} ${problem.why}`),
     ).toEqual(['GLOSSLINT_G004 4 "Foo" is not a field.']);
     expect(result.corpus).toBeUndefined();
-    expect(codes(`${head}## Dock\nAvoid: rack\nFoo: x\n`)).toEqual(["GLOSSLINT_G004"]);
+    expect(codes(`${head}## Dock\nAvoid: rack\nZebra: x\n`)).toEqual(["GLOSSLINT_G004"]);
     const wrapped = readGlossary(`${head}Allow: text,\n  Foo: tech\n`);
     expect(wrapped.problems.map((problem) => problem.code)).toEqual(["GLOSSLINT_G003"]);
     expect(wrapped.corpus?.allow).toEqual(["text", "Foo: tech"]);
     expect(codes(`${head}## Dock\nWhat: A stand.\nRemember: x\n`)).toEqual([]);
+    const several = readGlossary(`${head}Presets: prose\nFoo: one\nBar: two\n`);
+    expect(several.problems.map((problem) => `${problem.code} ${problem.line}`)).toEqual([
+      "GLOSSLINT_G006 3",
+      "GLOSSLINT_G004 4",
+      "GLOSSLINT_G004 5",
+    ]);
   });
 
   it("reports bad values: Case, Casing, presets, links and empty fields", () => {

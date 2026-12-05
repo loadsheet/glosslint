@@ -75,6 +75,14 @@ export const GLOSSARY_PROBLEMS = {
 } as const;
 
 const P = GLOSSARY_PROBLEMS;
+const TEXT_FIELDS: ReadonlySet<string> = new Set(
+  TERM_FIELDS.filter((spec) => spec.kind === "text").map((spec) => spec.name.toLowerCase()),
+);
+/** Whether lines after `head` are prose that may start with `Word:`: it is plain text or a text field. */
+const continuesAsText = (head: string) => {
+  const name = FIELD.exec(head)?.[1];
+  return name === undefined || TEXT_FIELDS.has(name.toLowerCase());
+};
 const FIXABLE: ReadonlySet<string> = new Set([P.title, P.fieldName, P.layout]);
 /** The problems that leave no corpus: `G004` to `G008`. */
 export const BLOCKING: ReadonlySet<string> = new Set([
@@ -371,23 +379,6 @@ class Reader {
             `Write the fields in this order: ${specs.map((field) => field.name).join(", ")}.`,
             term,
           );
-        // An unindented `Word:` line after an inline list value is a field that is not one, not a wrap.
-        const stray =
-          spec.kind === "list"
-            ? segment.lines.findIndex((l, i) => i > 0 && /^\S/.test(l) && FIELD.test(l))
-            : -1;
-        if (stray > 0) {
-          const word = FIELD.exec(segment.lines[stray]!)![1]!;
-          this.add(
-            P.noPlace,
-            segment.line + stray,
-            `"${word}" is not a field.`,
-            `Use ${quoteList(specs.map((field) => field.name))}, or reword the line so it does not start with "${word}:".`,
-            term,
-          );
-          current = sink;
-          continue;
-        }
         current = this.field(spec, segment.line, head[2] ?? "", segment.lines.slice(1), term);
         fields.set(spec.name, current);
       }
@@ -396,13 +387,22 @@ class Reader {
     return fields;
   }
 
-  /** A paragraph's fields: a new one starts at each line that names a field. */
+  /**
+   * A paragraph's fields: a new one starts at each line that names a field. After a field that is
+   * not a text field, an unindented `Word:` line starts one too, so it is reported instead of
+   * joining an inline list value; an indented line wraps the value.
+   */
   private segments(block: Block): { line: number; lines: string[] }[] {
     const segments = [{ line: block.start, lines: [block.lines[0]!] }];
     for (let i = 1; i < block.lines.length; i++) {
       const line = block.lines[i]!;
-      if (isFieldLine(line)) segments.push({ line: block.start + i, lines: [line] });
-      else segments.at(-1)!.lines.push(line);
+      const current = segments.at(-1)!;
+      if (
+        isFieldLine(line) ||
+        (/^\S/.test(line) && FIELD.test(line) && !continuesAsText(current.lines[0]!))
+      )
+        segments.push({ line: block.start + i, lines: [line] });
+      else current.lines.push(line);
     }
     return segments;
   }
