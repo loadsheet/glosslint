@@ -385,8 +385,8 @@
     },
     {
       "ruleId": "typescript/boundaries/no-cross-realm-builtin-instanceof",
-      "file": "src/cli.ts",
-      "fingerprint": "1788747d30de49affdff681e584ef1a4c35cae99f89399f26e849b7a2a115a86"
+      "file": "src/cli-corpus.ts",
+      "fingerprint": "22a6ec5ede415c9e8d4cd9c1bd8dc27e236ceef43918805c7bc90d20f198ea2f"
     },
     {
       "ruleId": "typescript/boundaries/no-inherited-key-lookup",
