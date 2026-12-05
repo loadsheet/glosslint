@@ -33,20 +33,9 @@ export const TERM_FIELDS: readonly FieldSpec[] = [
   { name: "Forms", kind: "list" },
   { name: "Hints", kind: "list" },
 ];
-export const ALIASES: Record<string, string> = {
-  extends: "Presets",
-  description: "What",
-  meaning: "What",
-  notes: "How",
-  nuance: "How",
-  see: "Links",
-  related: "Links",
-  "related links": "Links",
-};
 export const PRESETS: Record<string, Corpus> = { tech, inclusive };
 const FIELD_NAMES = new Set([
   ...[...CORPUS_FIELDS, ...TERM_FIELDS].map((spec) => spec.name.toLowerCase()),
-  ...Object.keys(ALIASES),
 ]);
 export const CASE_MODES: readonly CaseMode[] = ["exact", "spelling", "context"];
 export const CASING = /^(label|header|sentence)\s+(title|sentence|lower|upper|as-written)$/;

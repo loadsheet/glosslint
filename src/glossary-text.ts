@@ -9,7 +9,6 @@ import {
   type Block,
   CORPUS_FIELDS,
   TERM_FIELDS,
-  ALIASES,
   PRESETS,
   CASE_MODES,
   CASING,
@@ -401,11 +400,8 @@ class Reader {
     const exact = specs.find((spec) => spec.name === written);
     if (exact) return exact;
     const byCase = specs.find((spec) => spec.name.toLowerCase() === lower);
-    const alias = specs.find((spec) => ALIASES[lower] === spec.name);
     const other = term === undefined ? TERM_FIELDS : CORPUS_FIELDS;
-    const elsewhere = other.find(
-      (spec) => spec.name.toLowerCase() === lower || ALIASES[lower] === spec.name,
-    );
+    const elsewhere = other.find((spec) => spec.name.toLowerCase() === lower);
     const near = elsewhere
       ? undefined
       : nearest(
@@ -413,18 +409,14 @@ class Reader {
           specs.map((spec) => spec.name.toLowerCase()),
         );
     const spec =
-      byCase ??
-      alias ??
-      (near ? specs.find((field) => field.name.toLowerCase() === near) : undefined);
+      byCase ?? (near ? specs.find((field) => field.name.toLowerCase() === near) : undefined);
     if (spec) {
       this.add(
         P.fieldName,
         line,
         byCase
           ? `"${written}" is written "${spec.name}".`
-          : alias
-            ? `"${written}" is another name for "${spec.name}".`
-            : `"${written}" is not a field; "${spec.name}" is.`,
+          : `"${written}" is not a field; "${spec.name}" is.`,
         `Rename it to "${spec.name}".`,
         term,
       );

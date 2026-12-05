@@ -142,7 +142,7 @@ When the file has problems, `doctor` prints each one with its code, file and lin
 [GLOSSLINT_G001] .agents/glossary.md:1: The title is "Words", not "Glossary".
 ╰▶ fix: Retitle it "# Glossary".
 
-[GLOSSLINT_G002] .agents/glossary.md:4: "description" is another name for "What".
+[GLOSSLINT_G002] .agents/glossary.md:4: "what" is written "What".
 ├▶ term: Dock
 ╰▶ fix: Rename it to "What".
 
