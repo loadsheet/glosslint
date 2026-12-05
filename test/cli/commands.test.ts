@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { loadCorpus } from "../../src/cli.ts";
+import { loadCorpus } from "../../src/cli-corpus.ts";
 import { bikeDir, brokenDir, run } from "./run.ts";
 
 describe("glosslint test", () => {

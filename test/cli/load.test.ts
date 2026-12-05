@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { loadCorpus } from "../../src/cli.ts";
+import { loadCorpus } from "../../src/cli-corpus.ts";
 import { bikeDir, glossaryDir, legacyConfigDir, run } from "./run.ts";
 
 const terms = async (cwd: string, options?: { corpus?: string; glossary?: string }) =>

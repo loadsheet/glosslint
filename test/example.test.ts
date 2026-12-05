@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { loadCorpus } from "../src/cli.ts";
+import { loadCorpus } from "../src/cli-corpus.ts";
 import { testCorpus } from "../src/tools.ts";
 import { run } from "./cli/run.ts";
 
