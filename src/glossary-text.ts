@@ -75,13 +75,18 @@ export const GLOSSARY_PROBLEMS = {
 } as const;
 
 const P = GLOSSARY_PROBLEMS;
-const TEXT_FIELDS: ReadonlySet<string> = new Set(
-  TERM_FIELDS.filter((spec) => spec.kind === "text").map((spec) => spec.name.toLowerCase()),
-);
-/** Whether lines after `head` are prose that may start with `Word:`: it is plain text or a text field. */
-const continuesAsText = (head: string) => {
-  const name = FIELD.exec(head)?.[1];
-  return name === undefined || TEXT_FIELDS.has(name.toLowerCase());
+/**
+ * Whether lines after `head` are prose that may start with `Word:`: it is plain text, or a field
+ * that `resolve` reads as a text field of `specs`, typos such as `Whatt:` included.
+ */
+const continuesAsText = (head: string, specs: readonly FieldSpec[]) => {
+  const name = FIELD.exec(head)?.[1]?.toLowerCase();
+  if (name === undefined) return true;
+  const near = nearest(
+    name,
+    specs.map((spec) => spec.name.toLowerCase()),
+  );
+  return specs.some((spec) => spec.kind === "text" && spec.name.toLowerCase() === near);
 };
 const FIXABLE: ReadonlySet<string> = new Set([P.title, P.fieldName, P.layout]);
 /** The problems that leave no corpus: `G004` to `G008`. */
@@ -334,7 +339,7 @@ class Reader {
         continue;
       }
 
-      for (const segment of this.segments(block)) {
+      for (const segment of this.segments(block, specs)) {
         const head = FIELD.exec(segment.lines[0]!);
         if (!head) {
           if (current === sink) continue;
@@ -392,14 +397,14 @@ class Reader {
    * not a text field, an unindented `Word:` line starts one too, so it is reported instead of
    * joining an inline list value; an indented line wraps the value.
    */
-  private segments(block: Block): { line: number; lines: string[] }[] {
+  private segments(block: Block, specs: readonly FieldSpec[]): { line: number; lines: string[] }[] {
     const segments = [{ line: block.start, lines: [block.lines[0]!] }];
     for (let i = 1; i < block.lines.length; i++) {
       const line = block.lines[i]!;
       const current = segments.at(-1)!;
       if (
         isFieldLine(line) ||
-        (/^\S/.test(line) && FIELD.test(line) && !continuesAsText(current.lines[0]!))
+        (/^\S/.test(line) && FIELD.test(line) && !continuesAsText(current.lines[0]!, specs))
       )
         segments.push({ line: block.start + i, lines: [line] });
       else current.lines.push(line);
