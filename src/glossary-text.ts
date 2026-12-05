@@ -75,18 +75,18 @@ export const GLOSSARY_PROBLEMS = {
 } as const;
 
 const P = GLOSSARY_PROBLEMS;
-/**
- * Whether lines after `head` are prose that may start with `Word:`: it is plain text, or a field
- * that `resolve` reads as a text field of `specs`, typos such as `Whatt:` included.
- */
-const continuesAsText = (head: string, specs: readonly FieldSpec[]) => {
+const FIELD_NAMES: ReadonlySet<string> = new Set(
+  [...CORPUS_FIELDS, ...TERM_FIELDS].map((spec) => spec.name.toLowerCase()),
+);
+/** The field of `specs` that `resolve` reads `head` as, typos such as `Whatt:` included. */
+const headSpec = (head: string, specs: readonly FieldSpec[]) => {
   const name = FIELD.exec(head)?.[1]?.toLowerCase();
-  if (name === undefined) return true;
+  if (name === undefined) return undefined;
   const near = nearest(
     name,
     specs.map((spec) => spec.name.toLowerCase()),
   );
-  return specs.some((spec) => spec.kind === "text" && spec.name.toLowerCase() === near);
+  return specs.find((spec) => spec.name.toLowerCase() === near);
 };
 const FIXABLE: ReadonlySet<string> = new Set([P.title, P.fieldName, P.layout]);
 /** The problems that leave no corpus: `G004` to `G008`. */
@@ -395,16 +395,22 @@ class Reader {
   /**
    * A paragraph's fields: a new one starts at each line that names a field. After a field that is
    * not a text field, an unindented `Word:` line starts one too, so it is reported instead of
-   * joining an inline list value; an indented line wraps the value.
+   * joining an inline list value. An indented line wraps the value, and so does any line but an
+   * exact field name after a comma list line that ends with `,`, such as `de: Ständer`.
    */
   private segments(block: Block, specs: readonly FieldSpec[]): { line: number; lines: string[] }[] {
     const segments = [{ line: block.start, lines: [block.lines[0]!] }];
     for (let i = 1; i < block.lines.length; i++) {
       const line = block.lines[i]!;
       const current = segments.at(-1)!;
+      const head = current.lines[0]!;
+      const spec = headSpec(head, specs);
+      const wraps = spec?.comma === true && current.lines.at(-1)!.trimEnd().endsWith(",");
+      const prose = !FIELD.test(head) || spec?.kind === "text";
+      const named = FIELD_NAMES.has(FIELD.exec(line)?.[1]?.toLowerCase() ?? "");
       if (
-        isFieldLine(line) ||
-        (/^\S/.test(line) && FIELD.test(line) && !continuesAsText(current.lines[0]!, specs))
+        named ||
+        (!wraps && (isFieldLine(line) || (/^\S/.test(line) && FIELD.test(line) && !prose)))
       )
         segments.push({ line: block.start + i, lines: [line] });
       else current.lines.push(line);

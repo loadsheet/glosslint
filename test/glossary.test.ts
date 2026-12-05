@@ -177,6 +177,9 @@ describe("readGlossary", () => {
     expect(wrapped.problems.map((problem) => problem.code)).toEqual(["GLOSSLINT_G003"]);
     expect(wrapped.corpus?.allow).toEqual(["text", "Foo: tech"]);
     expect(codes(`${head}## Dock\nWhat: A stand.\nRemember: x\n`)).toEqual([]);
+    const translations = readGlossary(`${head}## Dock\nTranslations: fr: borne,\nde: Ständer\n`);
+    expect(translations.problems.map((problem) => problem.code)).toEqual(["GLOSSLINT_G003"]);
+    expect(translations.corpus?.terms[0]?.translations).toEqual({ fr: "borne", de: "Ständer" });
     const typo = readGlossary(`${head}## Dock\nWhatt: A stand.\nRemember: keep it dry.\n`);
     expect(typo.problems.map((problem) => problem.code)).toEqual(["GLOSSLINT_G002"]);
     expect(typo.fixed).toBe(`${head}## Dock\nWhat: A stand.\nRemember: keep it dry.\n`);

@@ -165,6 +165,15 @@ describe("glosslint doctor", () => {
     expect(readFileSync(file, "utf8")).toBe(text);
   });
 
+  it("--fix keeps a word after a trailing comma in Avoid, so it is still flagged", async () => {
+    const file = join(dir, ".agents/glossary.md");
+    writeFileSync(file, "# Glossary\n\n## Dock\nAvoid: rack,\nbay: Bikes do not rest in a rack.\n");
+    await run(["doctor", "--fix"], dir);
+    writeFileSync(join(dir, "note.md"), "Park it in the bay.\n");
+    const { stdout } = await run(["check", "note.md"], dir);
+    expect(stdout).toContain("bay");
+  });
+
   it("--fix moves Hints after Forms, and reports a locale given two hints as G005", async () => {
     const file = join(dir, ".agents/glossary.md");
     writeFileSync(
