@@ -371,6 +371,23 @@ class Reader {
             `Write the fields in this order: ${specs.map((field) => field.name).join(", ")}.`,
             term,
           );
+        // An unindented `Word:` line after an inline list value is a field that is not one, not a wrap.
+        const stray =
+          spec.kind === "list"
+            ? segment.lines.findIndex((l, i) => i > 0 && /^\S/.test(l) && FIELD.test(l))
+            : -1;
+        if (stray > 0) {
+          const word = FIELD.exec(segment.lines[stray]!)![1]!;
+          this.add(
+            P.noPlace,
+            segment.line + stray,
+            `"${word}" is not a field.`,
+            `Use ${quoteList(specs.map((field) => field.name))}, or reword the line so it does not start with "${word}:".`,
+            term,
+          );
+          current = sink;
+          continue;
+        }
         current = this.field(spec, segment.line, head[2] ?? "", segment.lines.slice(1), term);
         fields.set(spec.name, current);
       }

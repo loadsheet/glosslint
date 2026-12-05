@@ -155,6 +155,16 @@ describe("glosslint doctor", () => {
     );
   });
 
+  it("--fix leaves a field-shaped line after an inline list untouched", async () => {
+    const file = join(dir, ".agents/glossary.md");
+    const text = "# Glossary\n\nAllow: text\nFoo: tech\n";
+    writeFileSync(file, text);
+    const { code, stdout } = await run(["doctor", "--fix"], dir);
+    expect(code).toBe(1);
+    expect(stdout).toContain("GLOSSLINT_G004");
+    expect(readFileSync(file, "utf8")).toBe(text);
+  });
+
   it("--fix moves Hints after Forms, and reports a locale given two hints as G005", async () => {
     const file = join(dir, ".agents/glossary.md");
     writeFileSync(

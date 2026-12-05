@@ -165,6 +165,20 @@ describe("readGlossary", () => {
     expect(where("### Notes")).toEqual(["GLOSSLINT_G004 4 Dock"]);
   });
 
+  it("reports a field-shaped line after an inline list value instead of joining it", () => {
+    const head = "# Glossary\n\n";
+    const result = readGlossary(`${head}Allow: text\nFoo: tech\n`);
+    expect(
+      result.problems.map((problem) => `${problem.code} ${problem.line} ${problem.why}`),
+    ).toEqual(['GLOSSLINT_G004 4 "Foo" is not a field.']);
+    expect(result.corpus).toBeUndefined();
+    expect(codes(`${head}## Dock\nAvoid: rack\nFoo: x\n`)).toEqual(["GLOSSLINT_G004"]);
+    const wrapped = readGlossary(`${head}Allow: text,\n  Foo: tech\n`);
+    expect(wrapped.problems.map((problem) => problem.code)).toEqual(["GLOSSLINT_G003"]);
+    expect(wrapped.corpus?.allow).toEqual(["text", "Foo: tech"]);
+    expect(codes(`${head}## Dock\nWhat: A stand.\nRemember: x\n`)).toEqual([]);
+  });
+
   it("reports bad values: Case, Casing, presets, links and empty fields", () => {
     const head = "# Glossary\n\n";
     expect(codes(`${head}Presets: tech, prose\n`)).toEqual(["GLOSSLINT_G006"]);
