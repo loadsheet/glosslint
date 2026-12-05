@@ -100,7 +100,7 @@ Fix: run `npx glosslint doctor --fix`.
 
 ### GLOSSLINT_G004
 
-The file contains an unknown field name (such as `Note:`), a term field written before the first `##` heading, a corpus field written inside a term, a second `#` heading, or content the glossary format has no place for: text before a term's first field or after a list or value field, a list after a text or value field, a Markdown table, a code fence, or a sub-heading (`###` to `######`).
+The file contains a misspelled field name that is no field in its place (such as `Parents:` inside a term), a term field written before the first `##` heading, a corpus field written inside a term, a second `#` heading, or content the glossary format has no place for: text before a term's first field or after a bullet list or value field, a list after a text or value field, a Markdown table, a code fence, or a sub-heading (`###` to `######`). A line right after a text field or an inline list value joins it, even when it starts with `Word:`.
 
 ```md
 ## Dock
