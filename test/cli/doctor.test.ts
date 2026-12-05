@@ -32,16 +32,16 @@ describe("glosslint doctor", () => {
       .toBe(`[GLOSSLINT_G001] .agents/glossary.md:1: The title is "Words", not "Glossary".
 ╰▶ fix: Retitle it "# Glossary".
 
-[GLOSSLINT_G002] .agents/glossary.md:4: "description" is another name for "What".
+[GLOSSLINT_G002] .agents/glossary.md:4: "what" is written "What".
 ├▶ term: Dock
 ╰▶ fix: Rename it to "What".
 
 [GLOSSLINT_G008] .agents/glossary.md:5: "station" is an avoid word of "Dock" and a term of its own.
 ╰▶ fix: Remove it from the Avoid list of "Dock", or remove the term "station".
 
-[GLOSSLINT_G004] .agents/glossary.md:6: "Note" is not a field.
+[GLOSSLINT_G004] .agents/glossary.md:6: "Parents" is not a field.
 ├▶ term: Dock
-╰▶ fix: Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations", "Forms" or "Hints", or reword the line so it does not start with "Note:".
+╰▶ fix: Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations", "Forms" or "Hints", or reword the line so it does not start with "Parents:".
 
 [GLOSSLINT_G006] .agents/glossary.md:7: Case is "loud".
 ├▶ term: Dock

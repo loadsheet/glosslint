@@ -16,5 +16,5 @@ Case: context
 
 ## Rider
 What: A person with an account who can unlock bikes.
-Notes: Staff who move bikes are crew, not riders.
+How: Staff who move bikes are crew, not riders.
 Avoid: customer

@@ -194,7 +194,7 @@ npx glosslint doctor        # check format, values, and Good/Bad examples
 npx glosslint doctor --fix  # rewrite G001 to G003 into canonical form
 ```
 
-- **Fixable (`GLOSSLINT_G001` to `GLOSSLINT_G003`).** Missing or wrong `# Glossary` title, field-name case, aliases, or close typos, and layout differences. glosslint still loads the file as its fixed form would read, and `doctor --fix` rewrites it.
+- **Fixable (`GLOSSLINT_G001` to `GLOSSLINT_G003`).** Missing or wrong `# Glossary` title, field-name case or close typos, and layout differences. glosslint still loads the file as its fixed form would read, and `doctor --fix` rewrites it.
 - **Blocking (`GLOSSLINT_G004` to `GLOSSLINT_G008`).** Unknown or misplaced fields, duplicates, empty or invalid values, bad headings, and avoid-word conflicts. These block loading, and `doctor --fix` leaves the file untouched so it never drops text.
 
 `glosslint doctor` also runs each term's `Good` and `Bad` examples against the file and its `Presets` (`GLOSSLINT_G009`), which does not block loading. `glosslint test` runs those examples against the full loaded corpus, including presets and anything a `--corpus` module adds.

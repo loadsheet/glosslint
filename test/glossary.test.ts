@@ -98,7 +98,7 @@ describe("readGlossary", () => {
   it("reports one code per problem the format names", () => {
     expect(codes("# Glossary\n\n## Dock\nWhat: A stand.\n")).toEqual([]);
     expect(codes("## Dock\n")).toEqual(["GLOSSLINT_G001"]);
-    expect(codes("# Glossary\n\n## Dock\nmeaning: A stand.\n")).toEqual(["GLOSSLINT_G002"]);
+    expect(codes("# Glossary\n\n## Dock\nwhat: A stand.\n")).toEqual(["GLOSSLINT_G002"]);
     expect(codes("# Glossary\n\n## Dock\nLinks:\n- https://a.example\n")).toEqual([
       "GLOSSLINT_G003",
     ]);
@@ -206,23 +206,6 @@ describe("readGlossary", () => {
     expect(
       codes("# Glossary\n\n## Dock\nWhat: A bay.\n<!-- a note\n\n## Pier\nWhat: A deck.\n"),
     ).toEqual(["GLOSSLINT_G004"]);
-  });
-
-  it("reads Extends as Presets and rewrites it as G002", () => {
-    const text = "# Glossary\n\nExtends: tech\n\n## Dock\nAvoid: rack\n";
-    const result = readGlossary(text);
-    expect(result.problems).toEqual([
-      {
-        code: "GLOSSLINT_G002",
-        line: 3,
-        why: '"Extends" is another name for "Presets".',
-        fix: 'Rename it to "Presets".',
-        fixable: true,
-      },
-    ]);
-    expect(result.fixed).toBe(text.replace("Extends:", "Presets:"));
-    expect(result.corpus).toEqual(readGlossary(result.fixed!).corpus);
-    expect(result.corpus!.terms.some((term) => term.term === "GitHub")).toBe(true);
   });
 
   it("reads a term's Casing as defineCorpus's casing, which makes the term context without Case", () => {
@@ -456,8 +439,8 @@ Hints:
     expect(problem).toEqual({
       code: "GLOSSLINT_G004",
       line: 5,
-      why: '"Note" is not a field.',
-      fix: 'Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations", "Forms" or "Hints", or reword the line so it does not start with "Note:".',
+      why: '"Parents" is not a field.',
+      fix: 'Use "What", "How", "Why", "Avoid", "Good", "Bad", "Links", "Case", "Casing", "Translations", "Forms" or "Hints", or reword the line so it does not start with "Parents:".',
       fixable: false,
       term: "Dock",
     });

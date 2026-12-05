@@ -51,7 +51,7 @@ The error's `message` is `why`, with ` (term "<term>")` appended when `term` is 
 | `GLOSSLINT_C011` | `casing` names a kind other than `label`, `header`, or `sentence`, or an unknown style. |
 | `GLOSSLINT_C012` | `glosslint()` in ESLint or x18n received both `glossary` and `corpus`. |
 | `GLOSSLINT_G001` | Missing `# Glossary` H1, or an H1 with another title. Fixable with `doctor --fix`. |
-| `GLOSSLINT_G002` | Field name in another case, a known alias, or a close typo. Fixable with `doctor --fix`. |
+| `GLOSSLINT_G002` | Field name in another case or a close typo. Fixable with `doctor --fix`. |
 | `GLOSSLINT_G003` | Glossary layout problem (bullets, bare URL, field order, blank lines, endings). Fixable with `doctor --fix`. |
 | `GLOSSLINT_G004` | Unknown field, misplaced field, second H1, or disallowed block (stray text, table, fence, H3+). |
 | `GLOSSLINT_G005` | Duplicate term, duplicate field, or a locale listed twice in `Translations` or `Forms`. |
@@ -83,11 +83,11 @@ Fix: retitle it `# Glossary`, or run `npx glosslint doctor --fix`.
 
 ### GLOSSLINT_G002
 
-A field name uses the wrong case (`what:`), a known alias (`Description` or `Meaning` for `What`; `Notes` or `Nuance` for `How`; `See`, `Related`, or `Related links` for `Links`; `Extends` for `Presets`), or a typo close to a valid field name (`Avod:` for `Avoid:`).
+A field name uses the wrong case (`what:`) or a typo close to a valid field name (`Avod:` for `Avoid:`).
 
 ```md
 ## Dock
-Description: A powered stand where one bike is locked.
+what: A powered stand where one bike is locked.
 ```
 
 Fix: rename it to the canonical field name (`What:`), or run `npx glosslint doctor --fix`.
@@ -100,7 +100,7 @@ Fix: run `npx glosslint doctor --fix`.
 
 ### GLOSSLINT_G004
 
-The file contains an unknown field name (such as `Note:`), a term field written before the first `##` heading, a corpus field written inside a term, a second `#` heading, or content the glossary format has no place for: text before a term's first field or after a list or value field, a list after a text or value field, a Markdown table, a code fence, or a sub-heading (`###` to `######`).
+The file contains a misspelled field name that is no field in its place (such as `Parents:` inside a term), a term field written before the first `##` heading, a corpus field written inside a term, a second `#` heading, or content the glossary format has no place for: text before a term's first field or after a bullet list or value field, a list after a text or value field, a Markdown table, a code fence, or a sub-heading (`###` to `######`). A line right after a text field or an inline list value joins it, even when it starts with `Word:`.
 
 ```md
 ## Dock

@@ -1,6 +1,6 @@
 # Glossary
 
 ## Dock
-Note: Racks are unpowered.
+Parents: Station
 
 ## Day Pass (day ticket)
